@@ -15,10 +15,7 @@ type RedisConfig struct {
 }
 
 func LoadRedisConfig() (*RedisConfig, error) {
-	if err := godotenv.Load(); err != nil {
-		_ = godotenv.Load("../../.env")
-	}
-
+	_ = godotenv.Load()
 	host := os.Getenv("DATA_CACHE_HOST")
 	port := os.Getenv("DATA_CACHE_PORT")
 	password := os.Getenv("DATA_CACHE_PASSWORD")

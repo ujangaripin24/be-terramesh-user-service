@@ -13,9 +13,7 @@ type Config struct {
 }
 
 func LoadDatabaseConfig() (*Config, error) {
-	if err := godotenv.Load(); err != nil {
-		_ = godotenv.Load("../../.env")
-	}
+	_ = godotenv.Load()
 
 	dsn := fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
