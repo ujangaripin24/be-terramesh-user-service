@@ -7,17 +7,42 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 )
 
 const (
-	ContextUserIDKey   = "user_id"
-	ContextUserRoleKey = "user_role"
-	ContextTokenJTIKey = "token_jti"
-	ContextTokenExpKey = "token_exp"
+	ContextUserIDKey        = "user_id"
+	ContextUserRoleKey      = "user_role"
+	ContextTokenJTIKey      = "token_jti"
+	ContextTokenExpKey      = "token_exp"
+	blacklistTokenKeyPrefix = "auth:blacklist:"
 )
 
 type TokenBlacklistChecker interface {
 	IsAccessTokenBlacklisted(ctx context.Context, jti string) (bool, error)
+}
+
+type redisBlacklistChecker struct {
+	rdb *redis.Client
+}
+
+func NewRedisBlacklistChecker(rdb *redis.Client) TokenBlacklistChecker {
+	return &redisBlacklistChecker{rdb: rdb}
+}
+
+func (r *redisBlacklistChecker) IsAccessTokenBlacklisted(ctx context.Context, jti string) (bool, error) {
+	if jti == "" {
+		return false, nil
+	}
+	if r.rdb == nil {
+		return false, shared.ErrCacheUnavailable
+	}
+
+	exists, err := r.rdb.Exists(ctx, blacklistTokenKeyPrefix+jti).Result()
+	if err != nil {
+		return false, shared.NewInternalError("Gagal memeriksa status blacklist token di Redis", err)
+	}
+	return exists > 0, nil
 }
 
 func ExtractBearerToken(authHeader string) string {

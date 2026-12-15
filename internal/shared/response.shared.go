@@ -35,7 +35,7 @@ func SuccessResponse(c *gin.Context, statusCode int, message string, data any) {
 func ErrorResponse(c *gin.Context, err error) {
 	if appErr, ok := AsAppError(err); ok {
 		if appErr.StatusCode >= http.StatusInternalServerError && appErr.Err != nil {
-			log.Printf("[SERVICE-AUTH] Internal error [%s]: %v", appErr.Code, appErr.Err)
+			log.Printf("[SERVICE-USER] Internal error [%s]: %v", appErr.Code, appErr.Err)
 		}
 
 		c.JSON(appErr.StatusCode, APIResponse{
@@ -49,7 +49,7 @@ func ErrorResponse(c *gin.Context, err error) {
 		return
 	}
 
-	log.Printf("[SERVICE-AUTH] Unhandled error: %v", err)
+	log.Printf("[SERVICE-USER] Unhandled error: %v", err)
 	c.JSON(http.StatusInternalServerError, APIResponse{
 		Status:  http.StatusInternalServerError,
 		Success: false,
