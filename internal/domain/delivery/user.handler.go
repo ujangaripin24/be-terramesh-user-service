@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"be-terramesh-user-service/internal/domain/usecase"
 	"be-terramesh-user-service/internal/shared"
 	"be-terramesh-user-service/internal/shared/interceptor"
 	"net/http"
@@ -9,21 +10,45 @@ import (
 )
 
 type UserHandler struct {
+	userUsecase    usecase.UserUsecase
 	authMiddleware gin.HandlerFunc
 }
 
-func NewUserHandler(authMiddleware gin.HandlerFunc) *UserHandler {
-	return &UserHandler{authMiddleware: authMiddleware}
+func NewUserHandler(userUsecase usecase.UserUsecase, authMiddleware gin.HandlerFunc) *UserHandler {
+	return &UserHandler{
+		userUsecase:    userUsecase,
+		authMiddleware: authMiddleware,
+	}
 }
 
 func (h *UserHandler) RegisterRoutes(r *gin.Engine) {
 	userGroup := r.Group("/user", h.authMiddleware)
 	{
+		userGroup.GET("/profile", h.GetMyProfile)
 		userGroup.GET("/useronly", interceptor.RequireRoles(interceptor.RoleUser), h.UserOnly)
 		userGroup.GET("/adminonly", interceptor.RequireRoles(interceptor.RoleAdmin), h.AdminOnly)
 		userGroup.GET("/superadminonly", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.SuperadminOnly)
 		userGroup.GET("/superandadmin", interceptor.RequireRoles(interceptor.RoleSuperAdmin, interceptor.RoleAdmin), h.AdminAndSuperadminOnly)
 	}
+}
+
+// GetMyProfile mengambil profil user dari tabel lokal tbl_users milik user-service
+// berdasarkan UUID hasil terjemahan JWT access_token (tanpa memanggil auth-service).
+func (h *UserHandler) GetMyProfile(c *gin.Context) {
+	userID := interceptor.GetUserIDFromContext(c)
+
+	user, err := h.userUsecase.GetMyProfile(c.Request.Context(), userID)
+	if err != nil {
+		shared.ErrorResponse(c, err)
+		return
+	}
+
+	shared.SuccessResponse(
+		c,
+		http.StatusOK,
+		"[SERVICE-USER] Data profil pengguna berhasil diambil dari user-service",
+		ToUserProfileResponse(user),
+	)
 }
 
 func (h *UserHandler) SuperadminOnly(c *gin.Context) {

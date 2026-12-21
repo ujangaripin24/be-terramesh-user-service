@@ -7,17 +7,26 @@ import (
 	"github.com/joho/godotenv"
 )
 
+const (
+	DefaultAuthEventsTopic   = "terramesh.auth.user.events"
+	DefaultUserConsumerGroup = "terramesh-user-service-group"
+)
+
 type KafkaConfig struct {
-	Host     string
-	Port     string
-	Brokers  []string
-	Username string
-	Password string
-	ClientID string
+	Host            string
+	Port            string
+	Brokers         []string
+	Username        string
+	Password        string
+	ClientID        string
+	ConsumerGroup   string
+	AuthEventsTopic string
 }
 
 func LoadKafkaConfig() (*KafkaConfig, error) {
-	godotenv.Load()
+	if err := godotenv.Load(); err != nil {
+		_ = godotenv.Load("../../.env")
+	}
 
 	host := strings.TrimSpace(getEnv("KAFKA_HOST", "localhost"))
 	port := strings.TrimSpace(getEnv("KAFKA_PORT", "7900"))
@@ -41,14 +50,18 @@ func LoadKafkaConfig() (*KafkaConfig, error) {
 		return nil, fmt.Errorf("kredensial SASL Kafka (KAFKA_SERVICE_USER & KAFKA_SERVICE_PASSWORD) wajib diatur di .env")
 	}
 
-	clientID := strings.TrimSpace(getEnv("KAFKA_CLIENT_ID", "terramesh-auth-service"))
+	clientID := strings.TrimSpace(getEnv("KAFKA_CLIENT_ID", "terramesh-user-service"))
+	consumerGroup := strings.TrimSpace(getEnv("KAFKA_CONSUMER_GROUP", DefaultUserConsumerGroup))
+	authEventsTopic := strings.TrimSpace(getEnv("KAFKA_TOPIC_AUTH_EVENTS", DefaultAuthEventsTopic))
 
 	return &KafkaConfig{
-		Host:     host,
-		Port:     port,
-		Brokers:  brokers,
-		Username: username,
-		Password: password,
-		ClientID: clientID,
+		Host:            host,
+		Port:            port,
+		Brokers:         brokers,
+		Username:        username,
+		Password:        password,
+		ClientID:        clientID,
+		ConsumerGroup:   consumerGroup,
+		AuthEventsTopic: authEventsTopic,
 	}, nil
 }

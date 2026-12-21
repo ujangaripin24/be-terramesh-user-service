@@ -1,0 +1,107 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"be-terramesh-user-service/internal/domain/entity"
+	"be-terramesh-user-service/internal/shared"
+)
+
+type UserRepository interface {
+	UpsertFromEvent(ctx context.Context, user *entity.User) error
+	FindByID(ctx context.Context, id string) (*entity.User, error)
+}
+
+type postgresUserRepository struct {
+	db *sql.DB
+}
+
+func NewPostgresUserRepository(db *sql.DB) UserRepository {
+	return &postgresUserRepository{db: db}
+}
+
+// UpsertFromEvent menyimpan data user secara idempotent dan menolak penimpaan oleh event lama (Out-of-Order protection).
+func (r *postgresUserRepository) UpsertFromEvent(ctx context.Context, user *entity.User) error {
+	if r.db == nil {
+		return shared.ErrDatabaseUnavailable
+	}
+
+	const query = `
+		INSERT INTO tbl_users (
+			id,
+			event_type,
+			username,
+			email,
+			role,
+			provider,
+			is_active,
+			created_at,
+			updated_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (id) DO UPDATE
+		SET event_type = EXCLUDED.event_type,
+		    username   = EXCLUDED.username,
+		    email      = EXCLUDED.email,
+		    role       = EXCLUDED.role,
+		    provider   = EXCLUDED.provider,
+		    is_active  = EXCLUDED.is_active,
+		    updated_at = EXCLUDED.updated_at
+		WHERE tbl_users.updated_at <= EXCLUDED.updated_at
+	`
+
+	_, err := r.db.ExecContext(
+		ctx,
+		query,
+		user.ID,
+		user.EventType,
+		user.Username,
+		user.Email,
+		user.Role,
+		user.Provider,
+		user.IsActive,
+		user.CreatedAt.UTC(),
+		user.UpdatedAt.UTC(),
+	)
+	if err != nil {
+		return shared.NewInternalError("Gagal menyimpan sinkronisasi data user ke tbl_users", err)
+	}
+
+	return nil
+}
+
+func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*entity.User, error) {
+	if r.db == nil {
+		return nil, shared.ErrDatabaseUnavailable
+	}
+
+	const query = `
+		SELECT id, event_type, username, email, role, provider, is_active, created_at, updated_at
+		FROM tbl_users
+		WHERE id = $1
+		LIMIT 1
+	`
+
+	user := &entity.User{}
+	err := r.db.QueryRowContext(ctx, query, id).Scan(
+		&user.ID,
+		&user.EventType,
+		&user.Username,
+		&user.Email,
+		&user.Role,
+		&user.Provider,
+		&user.IsActive,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, shared.ErrUserNotFound
+		}
+		return nil, shared.NewInternalError("Gagal mengambil data user dari tbl_users", err)
+	}
+
+	return user, nil
+}

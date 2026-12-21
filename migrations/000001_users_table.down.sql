@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS tbl_users;
+DROP TYPE IF EXISTS auth_provider;
+DROP TYPE IF EXISTS user_role;
