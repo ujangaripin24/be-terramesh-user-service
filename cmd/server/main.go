@@ -44,6 +44,19 @@ func main() {
 		log.Fatalf("[CONFIG] Gagal memuat konfigurasi Token JWT: %v", err)
 	}
 
+	// kafka message broker
+	kafkaCfg, err := config.LoadKafkaConfig()
+	if err != nil {
+		log.Fatalf("[CONFIG] Gagal memuat konfigurasi Kafka: %v", err)
+	}
+
+	kafkaClient, err := database.ConnectKafka(kafkaCfg)
+	if err != nil {
+		log.Printf("[SERVICE-USER] Gagal terhubung ke Kafka: %v", err)
+	} else {
+		defer kafkaClient.Close()
+	}
+
 	// interceptor / guard middleware
 	blacklistChecker := interceptor.NewRedisBlacklistChecker(rdb)
 	userMiddleware := interceptor.VerifyTokenMiddleware(tokenCfg.AccessSecret, blacklistChecker)
