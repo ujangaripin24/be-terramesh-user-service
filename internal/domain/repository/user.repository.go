@@ -22,7 +22,6 @@ func NewPostgresUserRepository(db *sql.DB) UserRepository {
 	return &postgresUserRepository{db: db}
 }
 
-// UpsertFromEvent menyimpan data user secara idempotent dan menolak penimpaan oleh event lama (Out-of-Order protection).
 func (r *postgresUserRepository) UpsertFromEvent(ctx context.Context, user *entity.User) error {
 	if r.db == nil {
 		return shared.ErrDatabaseUnavailable

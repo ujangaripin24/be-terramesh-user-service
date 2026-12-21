@@ -34,7 +34,7 @@ func main() {
 		defer db.Close()
 	}
 
-	// redis (untuk cek blacklist token logout)
+	// redis
 	redisCfg, err := config.LoadRedisConfig()
 	if err != nil {
 		log.Fatalf("[CONFIG] Gagal memuat konfigurasi Redis: %v", err)

@@ -24,9 +24,7 @@ type KafkaConfig struct {
 }
 
 func LoadKafkaConfig() (*KafkaConfig, error) {
-	if err := godotenv.Load(); err != nil {
-		_ = godotenv.Load("../../.env")
-	}
+	godotenv.Load()
 
 	host := strings.TrimSpace(getEnv("KAFKA_HOST", "localhost"))
 	port := strings.TrimSpace(getEnv("KAFKA_PORT", "7900"))
