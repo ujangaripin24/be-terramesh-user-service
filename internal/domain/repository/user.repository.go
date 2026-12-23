@@ -15,6 +15,7 @@ type UserRepository interface {
 	UpsertFromEvent(ctx context.Context, user *entity.User) error
 	FindByID(ctx context.Context, id string) (*entity.User, error)
 	UpdateUserDetail(ctx context.Context, id string, user *entity.User) error
+	UpdateRoleUser(ctx context.Context, id string, user *entity.User) error
 }
 
 type postgresUserRepository struct {
@@ -180,6 +181,75 @@ func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string
 		user.LinkPict,
 		user.LinkCoverPict,
 		user.UUIDCompany,
+	).Scan(
+		&user.ID,
+		&user.EventType,
+		&user.Username,
+		&user.Email,
+		&user.Role,
+		&user.Provider,
+		&user.IsActive,
+		&user.FirstName,
+		&user.LastName,
+		&user.Address,
+		&user.PhoneNumber,
+		&user.LinkPict,
+		&user.LinkCoverPict,
+		&user.UUIDCompany,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return shared.ErrUserNotFound
+		}
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return shared.ErrCompanyNotFound
+		}
+		return shared.NewInternalError("Gagal memperbarui data detail user", err)
+	}
+
+	return nil
+}
+
+// UpdateRoleUser implements [UserRepository].
+func (r *postgresUserRepository) UpdateRoleUser(ctx context.Context, id string, user *entity.User) error {
+	if r.db == nil {
+		return shared.ErrDatabaseUnavailable
+	}
+
+	const query = `
+		UPDATE tbl_users
+		SET event_type      = $2,
+			role			= $3,
+			updated_at		= NOW()
+		WHERE id = $1
+		RETURNING
+			id,
+			event_type,
+			username,
+			email,
+			role,
+			provider,
+			is_active,
+			COALESCE(first_name, ''),
+			COALESCE(last_name, ''),
+			COALESCE(address, ''),
+			COALESCE(phone_number, ''),
+			COALESCE(link_pict, ''),
+			COALESCE(link_cover_pict, ''),
+			COALESCE(uuid_company::text, ''),
+			created_at,
+			updated_at
+	`
+
+	err := r.db.QueryRowContext(
+		ctx,
+		query,
+		id,
+		entity.EventUserUpdateRole,
+		user.Role,
 	).Scan(
 		&user.ID,
 		&user.EventType,

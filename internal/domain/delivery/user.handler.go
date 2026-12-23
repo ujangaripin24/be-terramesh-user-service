@@ -32,6 +32,7 @@ func (h *UserHandler) RegisterRoutes(r *gin.Engine) {
 	{
 		userGroup.GET("/profile", h.GetMyProfile)
 		userGroup.PUT("/update/profile", h.UpdateDetailUser)
+		userGroup.PUT("/update/role/profile", h.UpdateRoleUser)
 		userGroup.GET("/useronly", interceptor.RequireRoles(interceptor.RoleUser), h.UserOnly)
 		userGroup.GET("/adminonly", interceptor.RequireRoles(interceptor.RoleAdmin), h.AdminOnly)
 		userGroup.GET("/superadminonly", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.SuperadminOnly)
@@ -162,7 +163,42 @@ func (h *UserHandler) UpdateDetailUser(c *gin.Context) {
 		c,
 		http.StatusOK,
 		"[SERVICE-USER] Detail pengguna berhasil diperbarui dari user-service",
-		ToUserProfileResponse(updatedUser),
+		nil,
+	)
+}
+
+func (h *UserHandler) UpdateRoleUser(c *gin.Context) {
+	userID := strings.TrimSpace(interceptor.GetUserIDFromContext(c))
+	if userID == "" {
+		shared.ErrorResponse(c, shared.ErrMissingAuthToken)
+		return
+	}
+
+	log.Println("[user.handler] UpdateDetailUser: ", userID)
+
+	var req entity.UpdateUserRoleRequest
+	if err := decodeStrictJSON(c, &req); err != nil {
+		shared.ErrorResponse(c, err)
+		return
+	}
+	if err := binding.Validator.ValidateStruct(&req); err != nil {
+		shared.ErrorResponse(c, shared.ParseBindError(err))
+		return
+	}
+
+	updatedUser, err := h.userUsecase.UpdateUserRole(c.Request.Context(), userID, req)
+	log.Println("[user.handler] UpdateDetailUser: ", updatedUser)
+
+	if err != nil {
+		shared.ErrorResponse(c, err)
+		return
+	}
+
+	shared.SuccessResponse(
+		c,
+		http.StatusOK,
+		"[SERVICE-USER] Detail pengguna berhasil diperbarui dari user-service",
+		nil,
 	)
 }
 

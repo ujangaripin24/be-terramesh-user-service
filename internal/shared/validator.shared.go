@@ -5,22 +5,33 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"regexp"
 	"strings"
+	"unicode"
 
+	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 )
 
-var uuidRegex = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+var (
+	uuidRegex     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
+)
 
-var jsonFieldLabels = map[string]string{
-	"FirstName":     "first_name",
-	"LastName":      "last_name",
-	"Address":       "address",
-	"PhoneNumber":   "phone_number",
-	"LinkPict":      "link_pict",
-	"LinkCoverPict": "link_cover_pict",
-	"UUIDCompany":   "uuid_company",
+func init() {
+	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
+		v.RegisterTagNameFunc(func(fld reflect.StructField) string {
+			name := strings.SplitN(fld.Tag.Get("json"), ",", 2)[0]
+			if name == "-" {
+				return ""
+			}
+			if name == "" {
+				return strings.ToLower(fld.Name)
+			}
+			return name
+		})
+	}
 }
 
 func IsValidUUID(value string) bool {
@@ -66,7 +77,7 @@ func ParseBindError(err error) *AppError {
 	if errors.As(err, &validationErrs) {
 		details := make([]ValidationFieldError, 0, len(validationErrs))
 		for _, fe := range validationErrs {
-			field := mapFieldName(fe.Field())
+			field := fe.Field()
 			details = append(details, ValidationFieldError{
 				Field:   field,
 				Message: formatValidationMessage(field, fe),
@@ -90,11 +101,42 @@ func ParseBindError(err error) *AppError {
 	)
 }
 
-func mapFieldName(structField string) string {
-	if label, ok := jsonFieldLabels[structField]; ok {
-		return label
+func ValidateUsernameFormat(username string) *ValidationFieldError {
+	if !usernameRegex.MatchString(username) {
+		return &ValidationFieldError{
+			Field:   "username",
+			Message: "username hanya boleh mengandung huruf, angka, titik (.), garis bawah (_), atau strip (-)",
+		}
 	}
-	return strings.ToLower(structField)
+	return nil
+}
+
+func ValidatePasswordStrength(password string) *ValidationFieldError {
+	if len([]byte(password)) > 72 {
+		return &ValidationFieldError{
+			Field:   "password",
+			Message: "password maksimal 72 karakter",
+		}
+	}
+
+	var hasLetter, hasDigit bool
+	for _, r := range password {
+		if unicode.IsLetter(r) {
+			hasLetter = true
+		}
+		if unicode.IsDigit(r) {
+			hasDigit = true
+		}
+	}
+
+	if !hasLetter || !hasDigit {
+		return &ValidationFieldError{
+			Field:   "password",
+			Message: "password harus mengandung kombinasi huruf dan angka",
+		}
+	}
+
+	return nil
 }
 
 func formatValidationMessage(field string, fe validator.FieldError) string {
@@ -105,10 +147,25 @@ func formatValidationMessage(field string, fe validator.FieldError) string {
 		return "format email tidak valid"
 	case "uuid":
 		return fmt.Sprintf("%s harus berformat UUID yang valid", field)
+	case "url":
+		return fmt.Sprintf("%s harus berformat URL yang valid", field)
+	case "numeric":
+		return fmt.Sprintf("%s harus berupa angka", field)
+	case "latitude":
+		return fmt.Sprintf("%s harus berupa koordinat latitude yang valid (-90 s/d 90)", field)
+	case "longitude":
+		return fmt.Sprintf("%s harus berupa koordinat longitude yang valid (-180 s/d 180)", field)
+	case "oneof":
+		return fmt.Sprintf("%s harus salah satu dari: %s", field, fe.Param())
 	case "min":
 		return fmt.Sprintf("%s minimal %s karakter", field, fe.Param())
 	case "max":
 		return fmt.Sprintf("%s maksimal %s karakter", field, fe.Param())
+	case "eqfield":
+		if field == "confirm_password" || field == "confirmPassword" {
+			return "konfirmasi password tidak cocok dengan password"
+		}
+		return fmt.Sprintf("%s harus sama dengan %s", field, strings.ToLower(fe.Param()))
 	default:
 		return fmt.Sprintf("%s tidak memenuhi aturan validasi (%s)", field, fe.Tag())
 	}

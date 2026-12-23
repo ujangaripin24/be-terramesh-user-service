@@ -17,10 +17,50 @@ type UserUsecase interface {
 	GetMyProfile(ctx context.Context, userUUID string) (*entity.User, error)
 	GetUserByUUID(ctx context.Context, userUUID string) (*entity.User, error)
 	UpdateUserDetail(ctx context.Context, userUUID string, req entity.UpdateUserDetailRequest) (*entity.User, error)
+	UpdateUserRole(ctx context.Context, userUUID string, req entity.UpdateUserRoleRequest) (*entity.User, error)
 }
 
 type userUsecase struct {
 	userRepo repository.UserRepository
+}
+
+// UpdateUserRole implements [UserUsecase].
+func (u *userUsecase) UpdateUserRole(ctx context.Context, userUUID string, req entity.UpdateUserRoleRequest) (*entity.User, error) {
+	cleanID := strings.TrimSpace(userUUID)
+	if cleanID == "" {
+		return nil, shared.ErrMissingAuthToken
+	}
+
+	log.Println("[user.usecase] UpdateUserRole: ", cleanID)
+
+	if !shared.IsValidUUID(cleanID) {
+		return nil, shared.ErrInvalidAccessToken
+	}
+
+	user, err := u.userRepo.FindByID(ctx, cleanID)
+	if err != nil {
+		return nil, err
+	}
+
+	log.Println("[user.usecase] UpdateUserRole: ", user)
+
+	if !user.IsActive {
+		return nil, shared.ErrAccountInactive
+	}
+
+	updateRoleUser := &entity.User{
+		ID:        cleanID,
+		Role:      strings.ToUpper(string(req.Role)),
+		UpdatedAt: time.Now().UTC(),
+	}
+
+	log.Println("[user.usecase] UpdateUserRole: ", updateRoleUser)
+
+	if err := u.userRepo.UpdateRoleUser(ctx, cleanID, updateRoleUser); err != nil {
+		return nil, err
+	}
+
+	return updateRoleUser, nil
 }
 
 func (u *userUsecase) SyncActivatedUser(ctx context.Context, eventType string, data entity.UserActivatedEventData) error {

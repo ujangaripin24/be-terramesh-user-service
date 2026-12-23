@@ -2,10 +2,20 @@ package entity
 
 import "time"
 
+type UserRole string
+
 const (
 	EventUserActivated     = "USER_ACTIVATED"
 	EventUserDetailUpdated = "USER_DETAIL_UPDATED"
+	EventUserUpdateRole    = "USER_ROLE_UPDATED"
 	SupportedSchemaVersion = 1
+)
+
+const (
+	RoleSuperAdmin UserRole = "SUPERADMIN"
+	RoleAdmin      UserRole = "ADMIN"
+	RoleUser       UserRole = "USER"
+	RoleGuest      UserRole = "GUEST"
 )
 
 type User struct {
@@ -53,4 +63,9 @@ type UpdateUserDetailRequest struct {
 	LinkPict      string `json:"link_pict" binding:"omitempty,max=100"`
 	LinkCoverPict string `json:"link_cover_pict" binding:"omitempty,max=100"`
 	UUIDCompany   string `json:"uuid_company" binding:"omitempty,uuid"`
+}
+
+type UpdateUserRoleRequest struct {
+	Role      UserRole  `json:"role" binding:"omitempty,oneof=SUPERADMIN ADMIN USER GUEST"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
