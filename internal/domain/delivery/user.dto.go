@@ -31,3 +31,17 @@ func ToUserProfileResponse(u *entity.User) UserProfileResponse {
 		UpdatedAt: u.UpdatedAt,
 	}
 }
+
+func ToGetUserByUUIDResponse(u *entity.User) UserProfileResponse {
+	return UserProfileResponse{
+		ID:        u.ID,
+		EventType: u.EventType,
+		Username:  u.Username,
+		Email:     u.Email,
+		Role:      u.Role,
+		Provider:  u.Provider,
+		IsActive:  u.IsActive,
+		CreatedAt: u.CreatedAt,
+		UpdatedAt: u.UpdatedAt,
+	}
+}

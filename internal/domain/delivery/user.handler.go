@@ -4,6 +4,7 @@ import (
 	"be-terramesh-user-service/internal/domain/usecase"
 	"be-terramesh-user-service/internal/shared"
 	"be-terramesh-user-service/internal/shared/interceptor"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -30,10 +31,9 @@ func (h *UserHandler) RegisterRoutes(r *gin.Engine) {
 		userGroup.GET("/superadminonly", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.SuperadminOnly)
 		userGroup.GET("/superandadmin", interceptor.RequireRoles(interceptor.RoleSuperAdmin, interceptor.RoleAdmin), h.AdminAndSuperadminOnly)
 	}
+	r.GET("/user/userbyuuid/:user_uuid", h.GetUserByUUID)
 }
 
-// GetMyProfile mengambil profil user dari tabel lokal tbl_users milik user-service
-// berdasarkan UUID hasil terjemahan JWT access_token (tanpa memanggil auth-service).
 func (h *UserHandler) GetMyProfile(c *gin.Context) {
 	userID := interceptor.GetUserIDFromContext(c)
 
@@ -96,5 +96,22 @@ func (h *UserHandler) UserOnly(c *gin.Context) {
 			"user_id": interceptor.GetUserIDFromContext(c),
 			"role":    interceptor.GetUserRoleFromContext(c),
 		},
+	)
+}
+
+func (h *UserHandler) GetUserByUUID(c *gin.Context) {
+	rawUUID := c.Param("user_uuid")
+	fmt.Println("ini user by uuid: ", rawUUID)
+
+	user, err := h.userUsecase.GetUserByUUID(c.Request.Context(), rawUUID)
+	if err != nil {
+		shared.ErrorResponse(c, err)
+		return
+	}
+	shared.SuccessResponse(
+		c,
+		http.StatusOK,
+		"[SERVICE-USER] User by UUID",
+		ToGetUserByUUIDResponse(user),
 	)
 }

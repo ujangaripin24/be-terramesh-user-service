@@ -14,14 +14,37 @@ import (
 type UserUsecase interface {
 	SyncActivatedUser(ctx context.Context, eventType string, data entity.UserActivatedEventData) error
 	GetMyProfile(ctx context.Context, userUUID string) (*entity.User, error)
+	GetUserByUUID(ctx context.Context, userUUID string) (*entity.User, error)
 }
 
 type userUsecase struct {
 	userRepo repository.UserRepository
 }
 
-func NewUserUsecase(userRepo repository.UserRepository) UserUsecase {
-	return &userUsecase{userRepo: userRepo}
+// GetUserByUUID implements [UserUsecase].
+func (u *userUsecase) GetUserByUUID(ctx context.Context, userUUID string) (*entity.User, error) {
+	user, err := u.userRepo.FindByID(ctx, userUUID)
+	fmt.Println("ini user usecase: ", user)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil {
+		return nil, shared.ErrUserNotFound
+	}
+
+	if !user.IsActive {
+		return nil, shared.ErrAccountInactive
+	}
+
+	return user, nil
+}
+
+func NewUserUsecase(
+	userRepo repository.UserRepository,
+) UserUsecase {
+	return &userUsecase{
+		userRepo: userRepo,
+	}
 }
 
 func (u *userUsecase) SyncActivatedUser(ctx context.Context, eventType string, data entity.UserActivatedEventData) error {
