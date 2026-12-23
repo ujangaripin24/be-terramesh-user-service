@@ -4,10 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log"
 
 	"be-terramesh-user-service/internal/domain/entity"
 	"be-terramesh-user-service/internal/shared"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type UserRepository interface {
@@ -79,7 +80,23 @@ func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*enti
 	}
 
 	const query = `
-		SELECT id, event_type, username, email, role, provider, is_active, created_at, updated_at
+		SELECT
+			id,
+			event_type,
+			username,
+			email,
+			role,
+			provider,
+			is_active,
+			COALESCE(first_name, ''),
+			COALESCE(last_name, ''),
+			COALESCE(address, ''),
+			COALESCE(phone_number, ''),
+			COALESCE(link_pict, ''),
+			COALESCE(link_cover_pict, ''),
+			COALESCE(uuid_company::text, ''),
+			created_at,
+			updated_at
 		FROM tbl_users
 		WHERE id = $1
 		LIMIT 1
@@ -94,6 +111,13 @@ func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*enti
 		&user.Role,
 		&user.Provider,
 		&user.IsActive,
+		&user.FirstName,
+		&user.LastName,
+		&user.Address,
+		&user.PhoneNumber,
+		&user.LinkPict,
+		&user.LinkCoverPict,
+		&user.UUIDCompany,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 	)
@@ -122,16 +146,27 @@ func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string
 		    phone_number    = $6,
 		    link_pict       = $7,
 		    link_cover_pict = $8,
-		    uuid_company    = $9,
+		    uuid_company    = NULLIF($9, '')::uuid,
 		    updated_at      = NOW()
 		WHERE id = $1
-		RETURNING 
-			id, event_type, username, email, role, provider, is_active,
-			first_name, last_name, address, phone_number, link_pict, link_cover_pict, uuid_company,
-			created_at, updated_at
+		RETURNING
+			id,
+			event_type,
+			username,
+			email,
+			role,
+			provider,
+			is_active,
+			COALESCE(first_name, ''),
+			COALESCE(last_name, ''),
+			COALESCE(address, ''),
+			COALESCE(phone_number, ''),
+			COALESCE(link_pict, ''),
+			COALESCE(link_cover_pict, ''),
+			COALESCE(uuid_company::text, ''),
+			created_at,
+			updated_at
 	`
-
-	log.Printf("[user.repository.go] Query: %s", query)
 
 	err := r.db.QueryRowContext(
 		ctx,
@@ -163,14 +198,15 @@ func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string
 		&user.CreatedAt,
 		&user.UpdatedAt,
 	)
-
-	log.Printf("[user.repository.go] update: %v", user)
-
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return shared.ErrUserNotFound
 		}
-		return shared.NewInternalError("Gagal memperbarui data user", err)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return shared.ErrCompanyNotFound
+		}
+		return shared.NewInternalError("Gagal memperbarui data detail user", err)
 	}
 
 	return nil

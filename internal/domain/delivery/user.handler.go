@@ -5,11 +5,14 @@ import (
 	"be-terramesh-user-service/internal/domain/usecase"
 	"be-terramesh-user-service/internal/shared"
 	"be-terramesh-user-service/internal/shared/interceptor"
-	"fmt"
+	"encoding/json"
+	"io"
+	"log"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 )
 
 type UserHandler struct {
@@ -28,6 +31,7 @@ func (h *UserHandler) RegisterRoutes(r *gin.Engine) {
 	userGroup := r.Group("/user", h.authMiddleware)
 	{
 		userGroup.GET("/profile", h.GetMyProfile)
+		userGroup.PUT("/update/profile", h.UpdateDetailUser)
 		userGroup.GET("/useronly", interceptor.RequireRoles(interceptor.RoleUser), h.UserOnly)
 		userGroup.GET("/adminonly", interceptor.RequireRoles(interceptor.RoleAdmin), h.AdminOnly)
 		userGroup.GET("/superadminonly", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.SuperadminOnly)
@@ -103,43 +107,89 @@ func (h *UserHandler) UserOnly(c *gin.Context) {
 
 func (h *UserHandler) GetUserByUUID(c *gin.Context) {
 	rawUUID := c.Param("user_uuid")
-	fmt.Println("ini user by uuid: ", rawUUID)
 
 	user, err := h.userUsecase.GetUserByUUID(c.Request.Context(), rawUUID)
 	if err != nil {
 		shared.ErrorResponse(c, err)
 		return
 	}
+
 	shared.SuccessResponse(
 		c,
 		http.StatusOK,
-		"[SERVICE-USER] User by UUID",
+		"[SERVICE-USER] Data pengguna berdasarkan UUID berhasil diambil",
 		ToGetUserByUUIDResponse(user),
 	)
 }
 
-func (h *UserHandler) UpdateDetailUser(c *gin.Context, userUUID string) (*entity.User, error) {
-	cleanID := strings.TrimSpace(userUUID)
-	if cleanID == "" {
-		return nil, shared.ErrMissingAuthToken
+func (h *UserHandler) UpdateDetailUser(c *gin.Context) {
+	userID := strings.TrimSpace(interceptor.GetUserIDFromContext(c))
+	if userID == "" {
+		shared.ErrorResponse(c, shared.ErrMissingAuthToken)
+		return
 	}
 
-	var req entity.UserDetailUpdate
-	if err := c.ShouldBindJSON(&req); err != nil {
-		return nil, shared.NewBadRequestError("Format JSON tidak valid")
+	log.Println("[user.handler] UpdateDetailUser: ", userID)
+
+	var req entity.UpdateUserDetailRequest
+	if err := decodeStrictJSON(c, &req); err != nil {
+		shared.ErrorResponse(c, err)
+		return
 	}
 
-	updatedUser, err := h.userUsecase.UpdateUserDetail(c.Request.Context(), cleanID, &req)
+	req.FirstName = strings.TrimSpace(req.FirstName)
+	req.LastName = strings.TrimSpace(req.LastName)
+	req.Address = strings.TrimSpace(req.Address)
+	req.PhoneNumber = strings.TrimSpace(req.PhoneNumber)
+	req.LinkPict = strings.TrimSpace(req.LinkPict)
+	req.LinkCoverPict = strings.TrimSpace(req.LinkCoverPict)
+	req.UUIDCompany = strings.TrimSpace(req.UUIDCompany)
+
+	if err := binding.Validator.ValidateStruct(&req); err != nil {
+		shared.ErrorResponse(c, shared.ParseBindError(err))
+		return
+	}
+
+	updatedUser, err := h.userUsecase.UpdateUserDetail(c.Request.Context(), userID, req)
+	log.Println("[user.handler] UpdateDetailUser: ", updatedUser)
+
 	if err != nil {
-		return nil, err
+		shared.ErrorResponse(c, err)
+		return
 	}
 
 	shared.SuccessResponse(
 		c,
-		http.StatusAccepted,
-		"[SERVICE-USER] Detail pengguna berhasil di update dari user-service",
-		updatedUser,
+		http.StatusOK,
+		"[SERVICE-USER] Detail pengguna berhasil diperbarui dari user-service",
+		ToUserProfileResponse(updatedUser),
 	)
+}
 
-	return updatedUser, nil // Wajib ada return
+func decodeStrictJSON(c *gin.Context, dst any) *shared.AppError {
+	if c.Request.Body == nil {
+		return shared.NewBadRequestError(
+			"EMPTY_REQUEST_BODY",
+			"Request body JSON tidak boleh kosong",
+			nil,
+		)
+	}
+
+	dec := json.NewDecoder(c.Request.Body)
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(dst); err != nil {
+		return shared.ParseBindError(err)
+	}
+
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		return shared.NewBadRequestError(
+			"INVALID_JSON_SYNTAX",
+			"Request body hanya boleh berisi satu objek JSON yang valid",
+			err,
+		)
+	}
+
+	return nil
 }

@@ -47,22 +47,5 @@ func ToUserProfileResponse(u *entity.User) UserProfileResponse {
 }
 
 func ToGetUserByUUIDResponse(u *entity.User) UserProfileResponse {
-	return UserProfileResponse{
-		ID:            u.ID,
-		EventType:     u.EventType,
-		Username:      u.Username,
-		Email:         u.Email,
-		Role:          u.Role,
-		Provider:      u.Provider,
-		IsActive:      u.IsActive,
-		FirstName:     u.FirstName,
-		LastName:      u.LastName,
-		Address:       u.Address,
-		PhoneNumber:   u.PhoneNumber,
-		LinkPict:      u.LinkPict,
-		LinkCoverPict: u.LinkCoverPict,
-		UUIDCompany:   u.UUIDCompany,
-		CreatedAt:     u.CreatedAt,
-		UpdatedAt:     u.UpdatedAt,
-	}
+	return ToUserProfileResponse(u)
 }

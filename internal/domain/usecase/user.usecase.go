@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -71,6 +72,9 @@ func (u *userUsecase) GetMyProfile(ctx context.Context, userUUID string) (*entit
 	if cleanID == "" {
 		return nil, shared.ErrMissingAuthToken
 	}
+	if !shared.IsValidUUID(cleanID) {
+		return nil, shared.ErrInvalidAccessToken
+	}
 
 	user, err := u.userRepo.FindByID(ctx, cleanID)
 	if err != nil {
@@ -86,8 +90,12 @@ func (u *userUsecase) GetMyProfile(ctx context.Context, userUUID string) (*entit
 
 // GetUserByUUID implements [UserUsecase].
 func (u *userUsecase) GetUserByUUID(ctx context.Context, userUUID string) (*entity.User, error) {
-	user, err := u.userRepo.FindByID(ctx, userUUID)
-	fmt.Println("ini user usecase: ", user)
+	cleanID := strings.TrimSpace(userUUID)
+	if !shared.IsValidUUID(cleanID) {
+		return nil, shared.ErrInvalidUserUUID
+	}
+
+	user, err := u.userRepo.FindByID(ctx, cleanID)
 	if err != nil {
 		return nil, err
 	}
@@ -109,10 +117,18 @@ func (u *userUsecase) UpdateUserDetail(ctx context.Context, userUUID string, req
 		return nil, shared.ErrMissingAuthToken
 	}
 
+	log.Println("[user.usecase] UpdateUserDetail: ", cleanID)
+
+	if !shared.IsValidUUID(cleanID) {
+		return nil, shared.ErrInvalidAccessToken
+	}
+
 	user, err := u.userRepo.FindByID(ctx, cleanID)
 	if err != nil {
 		return nil, err
 	}
+
+	log.Println("[user.usecase] UpdateUserDetail: ", user)
 
 	if !user.IsActive {
 		return nil, shared.ErrAccountInactive
@@ -120,18 +136,19 @@ func (u *userUsecase) UpdateUserDetail(ctx context.Context, userUUID string, req
 
 	updateDetailUser := &entity.User{
 		ID:            cleanID,
-		FirstName:     req.FirstName,
-		LastName:      req.LastName,
-		Address:       req.Address,
-		PhoneNumber:   req.PhoneNumber,
-		LinkPict:      req.LinkPict,
-		LinkCoverPict: req.LinkCoverPict,
-		UUIDCompany:   req.UUIDCompany,
+		FirstName:     strings.TrimSpace(req.FirstName),
+		LastName:      strings.TrimSpace(req.LastName),
+		Address:       strings.TrimSpace(req.Address),
+		PhoneNumber:   strings.TrimSpace(req.PhoneNumber),
+		LinkPict:      strings.TrimSpace(req.LinkPict),
+		LinkCoverPict: strings.TrimSpace(req.LinkCoverPict),
+		UUIDCompany:   strings.TrimSpace(req.UUIDCompany),
 	}
 
-	updateUser := u.userRepo.UpdateUserDetail(ctx, cleanID, updateDetailUser)
-	if updateUser != nil {
-		return nil, updateUser
+	log.Println("[user.usecase] UpdateUserDetail: ", updateDetailUser)
+
+	if err := u.userRepo.UpdateUserDetail(ctx, cleanID, updateDetailUser); err != nil {
+		return nil, err
 	}
 
 	return updateDetailUser, nil

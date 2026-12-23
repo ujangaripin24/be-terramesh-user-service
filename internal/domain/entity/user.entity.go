@@ -45,24 +45,12 @@ type UserActivatedEventData struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-type UserDetailUpdate struct {
-	ID            string `json:"id"`
-	EventType     string `json:"event_type"`
-	FirstName     string `json:"first_name"`
-	LastName      string `json:"last_name"`
-	Address       string `json:"address"`
-	PhoneNumber   string `json:"phone_number"`
-	LinkPict      string `json:"link_pict"`
-	LinkCoverPict string `json:"link_cover_pict"`
-	UUIDCompany   string `json:"uuid_company"`
-}
-
 type UpdateUserDetailRequest struct {
-	FirstName     string `json:"first_name" validate:"required"`
-	LastName      string `json:"last_name" validate:"required"`
-	Address       string `json:"address" validate:"omitempty"`
-	PhoneNumber   string `json:"phone_number" validate:"omitempty"`
-	LinkPict      string `json:"link_pict" validate:"omitempty"`
-	LinkCoverPict string `json:"link_cover_pict" validate:"omitempty"`
-	UUIDCompany   string `json:"uuid_company" validate:"omitempty"`
+	FirstName     string `json:"first_name" binding:"required,max=100"`
+	LastName      string `json:"last_name" binding:"required,max=100"`
+	Address       string `json:"address" binding:"omitempty"`
+	PhoneNumber   string `json:"phone_number" binding:"omitempty,max=100"`
+	LinkPict      string `json:"link_pict" binding:"omitempty,max=100"`
+	LinkCoverPict string `json:"link_cover_pict" binding:"omitempty,max=100"`
+	UUIDCompany   string `json:"uuid_company" binding:"omitempty,uuid"`
 }
