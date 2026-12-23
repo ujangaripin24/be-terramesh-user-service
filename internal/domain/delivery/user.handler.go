@@ -1,11 +1,13 @@
 package delivery
 
 import (
+	"be-terramesh-user-service/internal/domain/entity"
 	"be-terramesh-user-service/internal/domain/usecase"
 	"be-terramesh-user-service/internal/shared"
 	"be-terramesh-user-service/internal/shared/interceptor"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -114,4 +116,30 @@ func (h *UserHandler) GetUserByUUID(c *gin.Context) {
 		"[SERVICE-USER] User by UUID",
 		ToGetUserByUUIDResponse(user),
 	)
+}
+
+func (h *UserHandler) UpdateDetailUser(c *gin.Context, userUUID string) (*entity.User, error) {
+	cleanID := strings.TrimSpace(userUUID)
+	if cleanID == "" {
+		return nil, shared.ErrMissingAuthToken
+	}
+
+	var req entity.UserDetailUpdate
+	if err := c.ShouldBindJSON(&req); err != nil {
+		return nil, shared.NewBadRequestError("Format JSON tidak valid")
+	}
+
+	updatedUser, err := h.userUsecase.UpdateUserDetail(c.Request.Context(), cleanID, &req)
+	if err != nil {
+		return nil, err
+	}
+
+	shared.SuccessResponse(
+		c,
+		http.StatusAccepted,
+		"[SERVICE-USER] Detail pengguna berhasil di update dari user-service",
+		updatedUser,
+	)
+
+	return updatedUser, nil // Wajib ada return
 }

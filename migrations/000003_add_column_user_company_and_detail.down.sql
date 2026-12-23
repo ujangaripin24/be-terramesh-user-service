@@ -1,0 +1,10 @@
+ALTER TABLE tbl_users
+DROP CONSTRAINT IF EXISTS fk_users_company,
+DROP COLUMN IF EXISTS first_name,
+DROP COLUMN IF EXISTS last_name,
+DROP COLUMN IF EXISTS company_name,
+DROP COLUMN IF EXISTS address,
+DROP COLUMN IF EXISTS phone_number,
+DROP COLUMN IF EXISTS link_pict,
+DROP COLUMN IF EXISTS link_cover_pict,
+DROP COLUMN IF EXISTS uuid_company;

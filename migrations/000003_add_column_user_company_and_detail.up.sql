@@ -1,0 +1,13 @@
+ALTER TABLE tbl_users
+ADD COLUMN first_name VARCHAR(100) NULL,
+ADD COLUMN last_name VARCHAR(100) NULL,
+ADD COLUMN company_name VARCHAR(100) NULL,
+ADD COLUMN address TEXT NULL,
+ADD COLUMN phone_number VARCHAR(100) NULL,
+ADD COLUMN link_pict VARCHAR(100) NULL,
+ADD COLUMN link_cover_pict VARCHAR(100) NULL,
+ADD COLUMN uuid_company UUID NULL,
+ADD CONSTRAINT fk_users_company
+    FOREIGN KEY(uuid_company) REFERENCES tbl_company(id) 
+    ON DELETE SET NULL 
+    ON UPDATE CASCADE;

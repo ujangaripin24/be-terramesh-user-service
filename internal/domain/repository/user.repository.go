@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 
 	"be-terramesh-user-service/internal/domain/entity"
 	"be-terramesh-user-service/internal/shared"
@@ -12,6 +13,7 @@ import (
 type UserRepository interface {
 	UpsertFromEvent(ctx context.Context, user *entity.User) error
 	FindByID(ctx context.Context, id string) (*entity.User, error)
+	UpdateUserDetail(ctx context.Context, id string, user *entity.User) error
 }
 
 type postgresUserRepository struct {
@@ -103,4 +105,73 @@ func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*enti
 	}
 
 	return user, nil
+}
+
+// UpdateUserDetail implements [UserRepository].
+func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string, user *entity.User) error {
+	if r.db == nil {
+		return shared.ErrDatabaseUnavailable
+	}
+
+	const query = `
+		UPDATE tbl_users
+		SET event_type      = $2,
+		    first_name      = $3,
+		    last_name       = $4,
+		    address         = $5,
+		    phone_number    = $6,
+		    link_pict       = $7,
+		    link_cover_pict = $8,
+		    uuid_company    = $9,
+		    updated_at      = NOW()
+		WHERE id = $1
+		RETURNING 
+			id, event_type, username, email, role, provider, is_active,
+			first_name, last_name, address, phone_number, link_pict, link_cover_pict, uuid_company,
+			created_at, updated_at
+	`
+
+	log.Printf("[user.repository.go] Query: %s", query)
+
+	err := r.db.QueryRowContext(
+		ctx,
+		query,
+		id,
+		entity.EventUserDetailUpdated,
+		user.FirstName,
+		user.LastName,
+		user.Address,
+		user.PhoneNumber,
+		user.LinkPict,
+		user.LinkCoverPict,
+		user.UUIDCompany,
+	).Scan(
+		&user.ID,
+		&user.EventType,
+		&user.Username,
+		&user.Email,
+		&user.Role,
+		&user.Provider,
+		&user.IsActive,
+		&user.FirstName,
+		&user.LastName,
+		&user.Address,
+		&user.PhoneNumber,
+		&user.LinkPict,
+		&user.LinkCoverPict,
+		&user.UUIDCompany,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+
+	log.Printf("[user.repository.go] update: %v", user)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return shared.ErrUserNotFound
+		}
+		return shared.NewInternalError("Gagal memperbarui data user", err)
+	}
+
+	return nil
 }
