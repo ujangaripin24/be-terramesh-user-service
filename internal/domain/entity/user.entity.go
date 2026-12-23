@@ -28,6 +28,7 @@ type User struct {
 	IsActive      bool
 	FirstName     string
 	LastName      string
+	CompanyName   string
 	Address       string
 	PhoneNumber   string
 	LinkPict      string
@@ -45,6 +46,7 @@ type UserActivatedEventData struct {
 	Provider      string    `json:"provider"`
 	FirstName     string    `json:"first_name"`
 	LastName      string    `json:"last_name"`
+	CompanyName   string    `json:"company_name"`
 	Address       string    `json:"address"`
 	PhoneNumber   string    `json:"phone_number"`
 	LinkPict      string    `json:"link_pict"`
@@ -55,9 +57,36 @@ type UserActivatedEventData struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+// UserDetailUpdatedEventData adalah payload event ketika profil detail user diperbarui di user-service.
+type UserDetailUpdatedEventData struct {
+	ID            string    `json:"id"`
+	Username      string    `json:"username"`
+	Email         string    `json:"email"`
+	Role          string    `json:"role"`
+	FirstName     string    `json:"first_name"`
+	LastName      string    `json:"last_name"`
+	CompanyName   string    `json:"company_name"`
+	Address       string    `json:"address"`
+	PhoneNumber   string    `json:"phone_number"`
+	LinkPict      string    `json:"link_pict"`
+	LinkCoverPict string    `json:"link_cover_pict"`
+	UUIDCompany   string    `json:"uuid_company"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// UserRoleUpdatedEventData adalah payload event ketika role user diperbarui di user-service untuk disinkronkan ke service lain (misal auth-service).
+type UserRoleUpdatedEventData struct {
+	ID        string    `json:"id"`
+	Username  string    `json:"username"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type UpdateUserDetailRequest struct {
 	FirstName     string `json:"first_name" binding:"required,max=100"`
 	LastName      string `json:"last_name" binding:"required,max=100"`
+	CompanyName   string `json:"company_name" binding:"omitempty,max=100"`
 	Address       string `json:"address" binding:"omitempty"`
 	PhoneNumber   string `json:"phone_number" binding:"omitempty,max=100"`
 	LinkPict      string `json:"link_pict" binding:"omitempty,max=100"`
@@ -66,6 +95,6 @@ type UpdateUserDetailRequest struct {
 }
 
 type UpdateUserRoleRequest struct {
-	Role      UserRole  `json:"role" binding:"omitempty,oneof=SUPERADMIN ADMIN USER GUEST"`
+	Role      UserRole  `json:"role" binding:"required,oneof=SUPERADMIN ADMIN USER GUEST"`
 	UpdatedAt time.Time `json:"updated_at"`
 }

@@ -7,9 +7,11 @@ import (
 	"strings"
 	"time"
 
+	"be-terramesh-user-service/internal/config"
 	"be-terramesh-user-service/internal/domain/entity"
 	"be-terramesh-user-service/internal/domain/repository"
 	"be-terramesh-user-service/internal/shared"
+	messagebroker "be-terramesh-user-service/internal/shared/message-broker"
 )
 
 type UserUsecase interface {
@@ -18,49 +20,51 @@ type UserUsecase interface {
 	GetUserByUUID(ctx context.Context, userUUID string) (*entity.User, error)
 	UpdateUserDetail(ctx context.Context, userUUID string, req entity.UpdateUserDetailRequest) (*entity.User, error)
 	UpdateUserRole(ctx context.Context, userUUID string, req entity.UpdateUserRoleRequest) (*entity.User, error)
+	RegisterEventHandlers(consumer *messagebroker.EventConsumer)
 }
 
 type userUsecase struct {
-	userRepo repository.UserRepository
+	userRepo        repository.UserRepository
+	broker          messagebroker.MessageBroker
+	userEventsTopic string
 }
 
-// UpdateUserRole implements [UserUsecase].
-func (u *userUsecase) UpdateUserRole(ctx context.Context, userUUID string, req entity.UpdateUserRoleRequest) (*entity.User, error) {
-	cleanID := strings.TrimSpace(userUUID)
-	if cleanID == "" {
-		return nil, shared.ErrMissingAuthToken
+func NewUserUsecase(
+	userRepo repository.UserRepository,
+	broker messagebroker.MessageBroker,
+	kafkaCfg *config.KafkaConfig,
+) UserUsecase {
+	userEventsTopic := config.DefaultUserEventsTopic
+	if kafkaCfg != nil && strings.TrimSpace(kafkaCfg.UserEventsTopic) != "" {
+		userEventsTopic = strings.TrimSpace(kafkaCfg.UserEventsTopic)
 	}
 
-	log.Println("[user.usecase] UpdateUserRole: ", cleanID)
+	return &userUsecase{
+		userRepo:        userRepo,
+		broker:          broker,
+		userEventsTopic: userEventsTopic,
+	}
+}
 
-	if !shared.IsValidUUID(cleanID) {
-		return nil, shared.ErrInvalidAccessToken
+func (u *userUsecase) RegisterEventHandlers(consumer *messagebroker.EventConsumer) {
+	if consumer == nil {
+		return
 	}
 
-	user, err := u.userRepo.FindByID(ctx, cleanID)
-	if err != nil {
-		return nil, err
-	}
+	consumer.On(entity.EventUserActivated, func(ctx context.Context, evt messagebroker.EventEnvelope) error {
+		var data entity.UserActivatedEventData
+		if err := evt.DecodeData(&data); err != nil {
+			return err
+		}
 
-	log.Println("[user.usecase] UpdateUserRole: ", user)
+		if err := u.SyncActivatedUser(ctx, evt.EventType, data); err != nil {
+			return err
+		}
 
-	if !user.IsActive {
-		return nil, shared.ErrAccountInactive
-	}
-
-	updateRoleUser := &entity.User{
-		ID:        cleanID,
-		Role:      strings.ToUpper(string(req.Role)),
-		UpdatedAt: time.Now().UTC(),
-	}
-
-	log.Println("[user.usecase] UpdateUserRole: ", updateRoleUser)
-
-	if err := u.userRepo.UpdateRoleUser(ctx, cleanID, updateRoleUser); err != nil {
-		return nil, err
-	}
-
-	return updateRoleUser, nil
+		log.Printf("[USER-CONSUMER] User tersinkronisasi ke tbl_users (id=%s, username=%s, role=%s)",
+			data.ID, data.Username, data.Role)
+		return nil
+	})
 }
 
 func (u *userUsecase) SyncActivatedUser(ctx context.Context, eventType string, data entity.UserActivatedEventData) error {
@@ -156,9 +160,6 @@ func (u *userUsecase) UpdateUserDetail(ctx context.Context, userUUID string, req
 	if cleanID == "" {
 		return nil, shared.ErrMissingAuthToken
 	}
-
-	log.Println("[user.usecase] UpdateUserDetail: ", cleanID)
-
 	if !shared.IsValidUUID(cleanID) {
 		return nil, shared.ErrInvalidAccessToken
 	}
@@ -168,8 +169,6 @@ func (u *userUsecase) UpdateUserDetail(ctx context.Context, userUUID string, req
 		return nil, err
 	}
 
-	log.Println("[user.usecase] UpdateUserDetail: ", user)
-
 	if !user.IsActive {
 		return nil, shared.ErrAccountInactive
 	}
@@ -178,6 +177,7 @@ func (u *userUsecase) UpdateUserDetail(ctx context.Context, userUUID string, req
 		ID:            cleanID,
 		FirstName:     strings.TrimSpace(req.FirstName),
 		LastName:      strings.TrimSpace(req.LastName),
+		CompanyName:   strings.TrimSpace(req.CompanyName),
 		Address:       strings.TrimSpace(req.Address),
 		PhoneNumber:   strings.TrimSpace(req.PhoneNumber),
 		LinkPict:      strings.TrimSpace(req.LinkPict),
@@ -185,19 +185,95 @@ func (u *userUsecase) UpdateUserDetail(ctx context.Context, userUUID string, req
 		UUIDCompany:   strings.TrimSpace(req.UUIDCompany),
 	}
 
-	log.Println("[user.usecase] UpdateUserDetail: ", updateDetailUser)
+	if u.broker != nil {
+		err = u.broker.WithinTransaction(ctx, func(txCtx context.Context) error {
+			if txErr := u.userRepo.UpdateUserDetail(txCtx, cleanID, updateDetailUser); txErr != nil {
+				return txErr
+			}
 
-	if err := u.userRepo.UpdateUserDetail(ctx, cleanID, updateDetailUser); err != nil {
+			return u.broker.Publish(txCtx, messagebroker.PublishInput{
+				Topic:         u.userEventsTopic,
+				AggregateID:   updateDetailUser.ID,
+				EventType:     entity.EventUserDetailUpdated,
+				SchemaVersion: entity.SupportedSchemaVersion,
+				Data: entity.UserDetailUpdatedEventData{
+					ID:            updateDetailUser.ID,
+					Username:      updateDetailUser.Username,
+					Email:         updateDetailUser.Email,
+					Role:          updateDetailUser.Role,
+					FirstName:     updateDetailUser.FirstName,
+					LastName:      updateDetailUser.LastName,
+					CompanyName:   updateDetailUser.CompanyName,
+					Address:       updateDetailUser.Address,
+					PhoneNumber:   updateDetailUser.PhoneNumber,
+					LinkPict:      updateDetailUser.LinkPict,
+					LinkCoverPict: updateDetailUser.LinkCoverPict,
+					UUIDCompany:   updateDetailUser.UUIDCompany,
+					UpdatedAt:     updateDetailUser.UpdatedAt.UTC(),
+				},
+			})
+		})
+	} else {
+		err = u.userRepo.UpdateUserDetail(ctx, cleanID, updateDetailUser)
+	}
+	if err != nil {
 		return nil, err
 	}
 
 	return updateDetailUser, nil
 }
 
-func NewUserUsecase(
-	userRepo repository.UserRepository,
-) UserUsecase {
-	return &userUsecase{
-		userRepo: userRepo,
+// UpdateUserRole implements [UserUsecase].
+func (u *userUsecase) UpdateUserRole(ctx context.Context, userUUID string, req entity.UpdateUserRoleRequest) (*entity.User, error) {
+	cleanID := strings.TrimSpace(userUUID)
+	if cleanID == "" {
+		return nil, shared.ErrMissingAuthToken
 	}
+	if !shared.IsValidUUID(cleanID) {
+		return nil, shared.ErrInvalidAccessToken
+	}
+
+	user, err := u.userRepo.FindByID(ctx, cleanID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !user.IsActive {
+		return nil, shared.ErrAccountInactive
+	}
+
+	updateRoleUser := &entity.User{
+		ID:        cleanID,
+		Role:      strings.ToUpper(strings.TrimSpace(string(req.Role))),
+		UpdatedAt: time.Now().UTC(),
+	}
+
+	if u.broker != nil {
+		err = u.broker.WithinTransaction(ctx, func(txCtx context.Context) error {
+			if txErr := u.userRepo.UpdateRoleUser(txCtx, cleanID, updateRoleUser); txErr != nil {
+				return txErr
+			}
+
+			return u.broker.Publish(txCtx, messagebroker.PublishInput{
+				Topic:         u.userEventsTopic,
+				AggregateID:   updateRoleUser.ID,
+				EventType:     entity.EventUserUpdateRole,
+				SchemaVersion: entity.SupportedSchemaVersion,
+				Data: entity.UserRoleUpdatedEventData{
+					ID:        updateRoleUser.ID,
+					Username:  updateRoleUser.Username,
+					Email:     updateRoleUser.Email,
+					Role:      updateRoleUser.Role,
+					UpdatedAt: updateRoleUser.UpdatedAt.UTC(),
+				},
+			})
+		})
+	} else {
+		err = u.userRepo.UpdateRoleUser(ctx, cleanID, updateRoleUser)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return updateRoleUser, nil
 }

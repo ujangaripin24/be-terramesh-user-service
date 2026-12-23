@@ -7,6 +7,7 @@ import (
 
 	"be-terramesh-user-service/internal/domain/entity"
 	"be-terramesh-user-service/internal/shared"
+	messagebroker "be-terramesh-user-service/internal/shared/message-broker"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -31,6 +32,7 @@ func (r *postgresUserRepository) UpsertFromEvent(ctx context.Context, user *enti
 		return shared.ErrDatabaseUnavailable
 	}
 
+	exec := messagebroker.ExtractDBTX(ctx, r.db)
 	const query = `
 		INSERT INTO tbl_users (
 			id,
@@ -55,7 +57,7 @@ func (r *postgresUserRepository) UpsertFromEvent(ctx context.Context, user *enti
 		WHERE tbl_users.updated_at <= EXCLUDED.updated_at
 	`
 
-	_, err := r.db.ExecContext(
+	_, err := exec.ExecContext(
 		ctx,
 		query,
 		user.ID,
@@ -80,6 +82,7 @@ func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*enti
 		return nil, shared.ErrDatabaseUnavailable
 	}
 
+	exec := messagebroker.ExtractDBTX(ctx, r.db)
 	const query = `
 		SELECT
 			id,
@@ -91,6 +94,7 @@ func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*enti
 			is_active,
 			COALESCE(first_name, ''),
 			COALESCE(last_name, ''),
+			COALESCE(company_name, ''),
 			COALESCE(address, ''),
 			COALESCE(phone_number, ''),
 			COALESCE(link_pict, ''),
@@ -104,7 +108,7 @@ func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*enti
 	`
 
 	user := &entity.User{}
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
+	err := exec.QueryRowContext(ctx, query, id).Scan(
 		&user.ID,
 		&user.EventType,
 		&user.Username,
@@ -114,6 +118,7 @@ func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*enti
 		&user.IsActive,
 		&user.FirstName,
 		&user.LastName,
+		&user.CompanyName,
 		&user.Address,
 		&user.PhoneNumber,
 		&user.LinkPict,
@@ -138,16 +143,18 @@ func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string
 		return shared.ErrDatabaseUnavailable
 	}
 
+	exec := messagebroker.ExtractDBTX(ctx, r.db)
 	const query = `
 		UPDATE tbl_users
 		SET event_type      = $2,
 		    first_name      = $3,
 		    last_name       = $4,
-		    address         = $5,
-		    phone_number    = $6,
-		    link_pict       = $7,
-		    link_cover_pict = $8,
-		    uuid_company    = NULLIF($9, '')::uuid,
+		    company_name    = $5,
+		    address         = $6,
+		    phone_number    = $7,
+		    link_pict       = $8,
+		    link_cover_pict = $9,
+		    uuid_company    = NULLIF($10, '')::uuid,
 		    updated_at      = NOW()
 		WHERE id = $1
 		RETURNING
@@ -160,6 +167,7 @@ func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string
 			is_active,
 			COALESCE(first_name, ''),
 			COALESCE(last_name, ''),
+			COALESCE(company_name, ''),
 			COALESCE(address, ''),
 			COALESCE(phone_number, ''),
 			COALESCE(link_pict, ''),
@@ -169,13 +177,14 @@ func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string
 			updated_at
 	`
 
-	err := r.db.QueryRowContext(
+	err := exec.QueryRowContext(
 		ctx,
 		query,
 		id,
 		entity.EventUserDetailUpdated,
 		user.FirstName,
 		user.LastName,
+		user.CompanyName,
 		user.Address,
 		user.PhoneNumber,
 		user.LinkPict,
@@ -191,6 +200,7 @@ func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string
 		&user.IsActive,
 		&user.FirstName,
 		&user.LastName,
+		&user.CompanyName,
 		&user.Address,
 		&user.PhoneNumber,
 		&user.LinkPict,
@@ -219,11 +229,12 @@ func (r *postgresUserRepository) UpdateRoleUser(ctx context.Context, id string, 
 		return shared.ErrDatabaseUnavailable
 	}
 
+	exec := messagebroker.ExtractDBTX(ctx, r.db)
 	const query = `
 		UPDATE tbl_users
-		SET event_type      = $2,
-			role			= $3,
-			updated_at		= NOW()
+		SET event_type = $2,
+		    role       = $3,
+		    updated_at = NOW()
 		WHERE id = $1
 		RETURNING
 			id,
@@ -235,6 +246,7 @@ func (r *postgresUserRepository) UpdateRoleUser(ctx context.Context, id string, 
 			is_active,
 			COALESCE(first_name, ''),
 			COALESCE(last_name, ''),
+			COALESCE(company_name, ''),
 			COALESCE(address, ''),
 			COALESCE(phone_number, ''),
 			COALESCE(link_pict, ''),
@@ -244,7 +256,7 @@ func (r *postgresUserRepository) UpdateRoleUser(ctx context.Context, id string, 
 			updated_at
 	`
 
-	err := r.db.QueryRowContext(
+	err := exec.QueryRowContext(
 		ctx,
 		query,
 		id,
@@ -260,6 +272,7 @@ func (r *postgresUserRepository) UpdateRoleUser(ctx context.Context, id string, 
 		&user.IsActive,
 		&user.FirstName,
 		&user.LastName,
+		&user.CompanyName,
 		&user.Address,
 		&user.PhoneNumber,
 		&user.LinkPict,
@@ -272,11 +285,7 @@ func (r *postgresUserRepository) UpdateRoleUser(ctx context.Context, id string, 
 		if errors.Is(err, sql.ErrNoRows) {
 			return shared.ErrUserNotFound
 		}
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-			return shared.ErrCompanyNotFound
-		}
-		return shared.NewInternalError("Gagal memperbarui data detail user", err)
+		return shared.NewInternalError("Gagal memperbarui role user", err)
 	}
 
 	return nil

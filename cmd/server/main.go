@@ -7,6 +7,7 @@ import (
 	"be-terramesh-user-service/internal/domain/repository"
 	"be-terramesh-user-service/internal/domain/usecase"
 	"be-terramesh-user-service/internal/shared/interceptor"
+	messagebroker "be-terramesh-user-service/internal/shared/message-broker"
 	"context"
 	"errors"
 	"fmt"
@@ -54,7 +55,7 @@ func main() {
 		log.Fatalf("[CONFIG] Gagal memuat konfigurasi Token JWT: %v", err)
 	}
 
-	// kafka message broker
+	// kafka message broker (terisolasi di internal/shared/message-broker)
 	kafkaCfg, err := config.LoadKafkaConfig()
 	if err != nil {
 		log.Fatalf("[CONFIG] Gagal memuat konfigurasi Kafka: %v", err)
@@ -67,16 +68,26 @@ func main() {
 		defer kafkaClient.Close()
 	}
 
+	broker := messagebroker.NewBroker(db, kafkaClient, kafkaCfg.ClientID)
+
 	// dependency injection (clean architecture)
 	userRepo := repository.NewPostgresUserRepository(db)
-	userUsecase := usecase.NewUserUsecase(userRepo)
+	userUsecase := usecase.NewUserUsecase(userRepo, broker, kafkaCfg)
 
+	// jalankan worker outbox & consumer secara asynchronous di background
 	var workerWG sync.WaitGroup
-	userConsumer := usecase.NewUserEventConsumer(kafkaClient, userUsecase, kafkaCfg)
 	workerWG.Add(1)
 	go func() {
 		defer workerWG.Done()
-		userConsumer.Start(appCtx)
+		broker.StartOutboxWorker(appCtx)
+	}()
+
+	authEventsConsumer := broker.NewConsumer(kafkaCfg.AuthEventsTopic, kafkaCfg.ConsumerGroup)
+	userUsecase.RegisterEventHandlers(authEventsConsumer)
+	workerWG.Add(1)
+	go func() {
+		defer workerWG.Done()
+		authEventsConsumer.Start(appCtx)
 	}()
 
 	// interceptor / guard middleware

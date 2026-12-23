@@ -18,15 +18,6 @@ import (
 
 const DLTSuffix = ".dlt"
 
-type EventEnvelope struct {
-	EventID       string          `json:"event_id"`
-	EventType     string          `json:"event_type"`
-	SchemaVersion int             `json:"schema_version"`
-	Producer      string          `json:"producer"`
-	OccurredAt    time.Time       `json:"occurred_at"`
-	Data          json.RawMessage `json:"data"`
-}
-
 type ConsumerOptions struct {
 	Topic          string
 	GroupID        string
@@ -75,19 +66,27 @@ func ConnectKafka(cfg *config.KafkaConfig) (*KafkaClient, error) {
 		return nil, fmt.Errorf("autentikasi SASL atau pembacaan metadata Kafka gagal (%s): %w", cfg.Brokers[0], err)
 	}
 
-	if cfg.AuthEventsTopic != "" {
-		_ = conn.CreateTopics(
+	var topicsToEnsure []kafka.TopicConfig
+	for _, topicName := range []string{cfg.AuthEventsTopic, cfg.UserEventsTopic} {
+		topicName = strings.TrimSpace(topicName)
+		if topicName == "" {
+			continue
+		}
+		topicsToEnsure = append(topicsToEnsure,
 			kafka.TopicConfig{
-				Topic:             cfg.AuthEventsTopic,
+				Topic:             topicName,
 				NumPartitions:     3,
 				ReplicationFactor: 1,
 			},
 			kafka.TopicConfig{
-				Topic:             cfg.AuthEventsTopic + DLTSuffix,
+				Topic:             topicName + DLTSuffix,
 				NumPartitions:     3,
 				ReplicationFactor: 1,
 			},
 		)
+	}
+	if len(topicsToEnsure) > 0 {
+		_ = conn.CreateTopics(topicsToEnsure...)
 	}
 
 	transport := &kafka.Transport{
@@ -119,6 +118,36 @@ func ConnectKafka(cfg *config.KafkaConfig) (*KafkaClient, error) {
 		Transport: transport,
 		Writer:    writer,
 	}, nil
+}
+
+func (k *KafkaClient) PublishRaw(ctx context.Context, topic, key string, payload []byte, headers map[string]string) error {
+	if k == nil || k.Writer == nil {
+		return fmt.Errorf("koneksi Kafka belum diinisialisasi")
+	}
+
+	kafkaHeaders := make([]kafka.Header, 0, len(headers))
+	for hk, hv := range headers {
+		kafkaHeaders = append(kafkaHeaders, kafka.Header{
+			Key:   hk,
+			Value: []byte(hv),
+		})
+	}
+
+	return k.Writer.WriteMessages(ctx, kafka.Message{
+		Topic:   topic,
+		Key:     []byte(key),
+		Value:   payload,
+		Headers: kafkaHeaders,
+		Time:    time.Now().UTC(),
+	})
+}
+
+func (k *KafkaClient) PublishJSON(ctx context.Context, topic, key string, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("gagal memformat payload JSON Kafka: %w", err)
+	}
+	return k.PublishRaw(ctx, topic, key, data, nil)
 }
 
 func (k *KafkaClient) PublishToDLT(
