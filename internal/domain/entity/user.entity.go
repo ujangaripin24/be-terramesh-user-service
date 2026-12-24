@@ -62,7 +62,6 @@ type UserActivatedEventData struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-// UserDetailUpdatedEventData adalah payload event ketika profil detail user diperbarui di user-service.
 type UserDetailUpdatedEventData struct {
 	ID            string    `json:"id"`
 	Username      string    `json:"username"`
@@ -79,7 +78,6 @@ type UserDetailUpdatedEventData struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-// UserRoleUpdatedEventData adalah payload event ketika role user diperbarui di user-service untuk disinkronkan ke service lain (misal auth-service).
 type UserRoleUpdatedEventData struct {
 	ID        string    `json:"id"`
 	Username  string    `json:"username"`
