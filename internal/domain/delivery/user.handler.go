@@ -6,9 +6,11 @@ import (
 	"be-terramesh-user-service/internal/shared"
 	"be-terramesh-user-service/internal/shared/interceptor"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -204,7 +206,58 @@ func (h *UserHandler) UpdateRoleUser(c *gin.Context) {
 }
 
 func (h *UserHandler) GetAllUserDetail(c *gin.Context) {
-	users, err := h.userUsecase.GetAllUserDetail(c.Request.Context())
+	var fieldErrors []shared.ValidationFieldError
+
+	page := usecase.DefaultPaginationPage
+	if rawPage := strings.TrimSpace(c.Query("page")); rawPage != "" {
+		parsedPage, err := strconv.Atoi(rawPage)
+		if err != nil || parsedPage < 1 {
+			fieldErrors = append(fieldErrors, shared.ValidationFieldError{
+				Field:   "page",
+				Message: "page harus berupa angka bulat minimal 1",
+			})
+		} else {
+			page = parsedPage
+		}
+	}
+
+	size := usecase.DefaultPaginationSize
+	if rawSize := strings.TrimSpace(c.Query("size")); rawSize != "" {
+		parsedSize, err := strconv.Atoi(rawSize)
+		if err != nil || parsedSize < 1 || parsedSize > usecase.MaxPaginationSize {
+			fieldErrors = append(fieldErrors, shared.ValidationFieldError{
+				Field:   "size",
+				Message: fmt.Sprintf("size harus berupa angka bulat antara 1 sampai %d", usecase.MaxPaginationSize),
+			})
+		} else {
+			size = parsedSize
+		}
+	}
+
+	filter := strings.ToLower(strings.TrimSpace(c.DefaultQuery("filter", entity.SortFilterNews)))
+	if filter != entity.SortFilterNews && filter != entity.SortFilterOlds {
+		fieldErrors = append(fieldErrors, shared.ValidationFieldError{
+			Field:   "filter",
+			Message: "filter harus bernilai 'news' (terbaru) atau 'olds' (terlama)",
+		})
+	}
+
+	if len(fieldErrors) > 0 {
+		shared.ErrorResponse(c, shared.NewValidationError(fieldErrors))
+		return
+	}
+
+	search := strings.TrimSpace(c.Query("search"))
+	if search == "" {
+		search = strings.TrimSpace(c.Query("email"))
+	}
+
+	paginatedUsers, err := h.userUsecase.GetAllUserDetail(c.Request.Context(), entity.GetAllUsersFilter{
+		Search: search,
+		Page:   page,
+		Size:   size,
+		Filter: filter,
+	})
 	if err != nil {
 		shared.ErrorResponse(c, err)
 		return
@@ -213,8 +266,8 @@ func (h *UserHandler) GetAllUserDetail(c *gin.Context) {
 	shared.SuccessResponse(
 		c,
 		http.StatusOK,
-		"[SERVICE-USER] Detail pengguna berhasil diambil dari user-service",
-		ToGetAllUserDetailResponse(users),
+		"[SERVICE-USER] Daftar pengguna berhasil diambil dari user-service",
+		ToGetAllUserDetailResponse(paginatedUsers),
 	)
 }
 

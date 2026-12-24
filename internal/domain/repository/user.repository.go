@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 
 	"be-terramesh-user-service/internal/domain/entity"
 	"be-terramesh-user-service/internal/shared"
@@ -17,7 +19,7 @@ type UserRepository interface {
 	FindByID(ctx context.Context, id string) (*entity.User, error)
 	UpdateUserDetail(ctx context.Context, id string, user *entity.User) error
 	UpdateRoleUser(ctx context.Context, id string, user *entity.User) error
-	GetAllUserDetail(ctx context.Context) ([]entity.User, error)
+	GetAllUserDetail(ctx context.Context, filter entity.GetAllUsersFilter) (*entity.PaginatedUsers, error)
 }
 
 type postgresUserRepository struct {
@@ -25,33 +27,90 @@ type postgresUserRepository struct {
 }
 
 // GetAllUserDetail implements [UserRepository].
-func (r *postgresUserRepository) GetAllUserDetail(ctx context.Context) ([]entity.User, error) {
+func (r *postgresUserRepository) GetAllUserDetail(ctx context.Context, filter entity.GetAllUsersFilter) (*entity.PaginatedUsers, error) {
 	if r.db == nil {
 		return nil, shared.ErrDatabaseUnavailable
 	}
 
-	const query = `SELECT id, email, role, username FROM tbl_users`
+	exec := messagebroker.ExtractDBTX(ctx, r.db)
 
-	rows, err := r.db.QueryContext(ctx, query)
+	cleanSearch := strings.TrimSpace(filter.Search)
+	likePattern := "%" + escapeLikePattern(cleanSearch) + "%"
+
+	const countQuery = `
+		SELECT COUNT(*)
+		FROM tbl_users
+		WHERE ($1 = '' OR email ILIKE $2 ESCAPE '\')
+	`
+
+	var totalItems int64
+	if err := exec.QueryRowContext(ctx, countQuery, cleanSearch, likePattern).Scan(&totalItems); err != nil {
+		return nil, shared.NewInternalError("Gagal menghitung total data user dari tbl_users", err)
+	}
+
+	sortDirection := "DESC"
+	if strings.EqualFold(filter.Filter, entity.SortFilterOlds) {
+		sortDirection = "ASC"
+	}
+
+	offset := (filter.Page - 1) * filter.Size
+	dataQuery := fmt.Sprintf(`
+		SELECT id, email, role, username, is_active, updated_at
+		FROM tbl_users
+		WHERE ($1 = '' OR email ILIKE $2 ESCAPE '\')
+		ORDER BY updated_at %s, id ASC
+		LIMIT $3 OFFSET $4
+	`, sortDirection)
+
+	rows, err := exec.QueryContext(ctx, dataQuery, cleanSearch, likePattern, filter.Size, offset)
 	if err != nil {
 		return nil, shared.NewInternalError("Gagal mengambil data user dari tbl_users", err)
 	}
 	defer rows.Close()
 
-	users := []entity.User{}
+	users := make([]entity.User, 0, filter.Size)
 	for rows.Next() {
 		var data entity.User
-		if err := rows.Scan(&data.ID, &data.Email, &data.Role, &data.Username); err != nil {
-			return nil, shared.NewInternalError("Gagal mengambil data user dari tbl_users", err)
+		if err := rows.Scan(
+			&data.ID,
+			&data.Email,
+			&data.Role,
+			&data.Username,
+			&data.IsActive,
+			&data.UpdatedAt,
+		); err != nil {
+			return nil, shared.NewInternalError("Gagal membaca baris data user dari tbl_users", err)
 		}
 		users = append(users, data)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, shared.NewInternalError("Terjadi kesalahan saat membaca baris data user", err)
+		return nil, shared.NewInternalError("Terjadi kesalahan saat iterasi baris data user", err)
 	}
 
-	return users, nil
+	totalPages := 0
+	if totalItems > 0 {
+		totalPages = int((totalItems + int64(filter.Size) - 1) / int64(filter.Size))
+	}
+
+	return &entity.PaginatedUsers{
+		Users:      users,
+		TotalItems: totalItems,
+		Page:       filter.Page,
+		Size:       filter.Size,
+		TotalPages: totalPages,
+		Filter:     filter.Filter,
+		Search:     cleanSearch,
+	}, nil
+}
+
+func escapeLikePattern(value string) string {
+	replacer := strings.NewReplacer(
+		`\`, `\\`,
+		`%`, `\%`,
+		`_`, `\_`,
+	)
+	return replacer.Replace(value)
 }
 
 func NewPostgresUserRepository(db *sql.DB) UserRepository {

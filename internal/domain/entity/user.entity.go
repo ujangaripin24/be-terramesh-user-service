@@ -18,6 +18,11 @@ const (
 	RoleGuest      UserRole = "GUEST"
 )
 
+const (
+	SortFilterNews = "news"
+	SortFilterOlds = "olds"
+)
+
 type User struct {
 	ID            string
 	EventType     string
@@ -97,4 +102,21 @@ type UpdateUserDetailRequest struct {
 type UpdateUserRoleRequest struct {
 	Role      UserRole  `json:"role" binding:"required,oneof=SUPERADMIN ADMIN USER GUEST"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type GetAllUsersFilter struct {
+	Search string
+	Page   int
+	Size   int
+	Filter string
+}
+
+type PaginatedUsers struct {
+	Users      []User
+	TotalItems int64
+	Page       int
+	Size       int
+	TotalPages int
+	Filter     string
+	Search     string
 }

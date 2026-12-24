@@ -14,10 +14,16 @@ import (
 	messagebroker "be-terramesh-user-service/internal/shared/message-broker"
 )
 
+const (
+	DefaultPaginationPage = 1
+	DefaultPaginationSize = 10
+	MaxPaginationSize     = 100
+)
+
 type UserUsecase interface {
 	SyncActivatedUser(ctx context.Context, eventType string, data entity.UserActivatedEventData) error
 	GetMyProfile(ctx context.Context, userUUID string) (*entity.User, error)
-	GetAllUserDetail(ctx context.Context) ([]entity.User, error)
+	GetAllUserDetail(ctx context.Context, filter entity.GetAllUsersFilter) (*entity.PaginatedUsers, error)
 	GetUserByUUID(ctx context.Context, userUUID string) (*entity.User, error)
 	UpdateUserDetail(ctx context.Context, userUUID string, req entity.UpdateUserDetailRequest) (*entity.User, error)
 	UpdateUserRole(ctx context.Context, userUUID string, req entity.UpdateUserRoleRequest) (*entity.User, error)
@@ -31,8 +37,39 @@ type userUsecase struct {
 }
 
 // GetAllUserDetail implements [UserUsecase].
-func (u *userUsecase) GetAllUserDetail(ctx context.Context) ([]entity.User, error) {
-	return u.userRepo.GetAllUserDetail(ctx)
+func (u *userUsecase) GetAllUserDetail(ctx context.Context, filter entity.GetAllUsersFilter) (*entity.PaginatedUsers, error) {
+	if filter.Page <= 0 {
+		filter.Page = DefaultPaginationPage
+	}
+	if filter.Size <= 0 {
+		filter.Size = DefaultPaginationSize
+	}
+	if filter.Size > MaxPaginationSize {
+		return nil, shared.NewValidationError([]shared.ValidationFieldError{
+			{
+				Field:   "size",
+				Message: fmt.Sprintf("size maksimal %d data per halaman", MaxPaginationSize),
+			},
+		})
+	}
+
+	cleanFilter := strings.ToLower(strings.TrimSpace(filter.Filter))
+	if cleanFilter == "" {
+		cleanFilter = entity.SortFilterNews
+	}
+	if cleanFilter != entity.SortFilterNews && cleanFilter != entity.SortFilterOlds {
+		return nil, shared.NewValidationError([]shared.ValidationFieldError{
+			{
+				Field:   "filter",
+				Message: "filter harus bernilai 'news' (terbaru) atau 'olds' (terlama)",
+			},
+		})
+	}
+
+	filter.Filter = cleanFilter
+	filter.Search = strings.TrimSpace(filter.Search)
+
+	return u.userRepo.GetAllUserDetail(ctx, filter)
 }
 
 func (u *userUsecase) RegisterEventHandlers(consumer *messagebroker.EventConsumer) {

@@ -26,10 +26,28 @@ type UserProfileResponse struct {
 }
 
 type UserSummaryResponse struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
-	Email    string `json:"email"`
-	Role     string `json:"role"`
+	ID        string    `json:"id"`
+	Username  string    `json:"username"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	IsActive  bool      `json:"is_active"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type PaginationMeta struct {
+	Page        int    `json:"page"`
+	Size        int    `json:"size"`
+	TotalItems  int64  `json:"total_items"`
+	TotalPages  int    `json:"total_pages"`
+	HasNext     bool   `json:"has_next"`
+	HasPrevious bool   `json:"has_previous"`
+	Filter      string `json:"filter"`
+	Search      string `json:"search,omitempty"`
+}
+
+type PaginatedUsersResponse struct {
+	Items      []UserSummaryResponse `json:"items"`
+	Pagination PaginationMeta        `json:"pagination"`
 }
 
 func ToUserProfileResponse(u *entity.User) UserProfileResponse {
@@ -53,17 +71,38 @@ func ToUserProfileResponse(u *entity.User) UserProfileResponse {
 	}
 }
 
-func ToGetAllUserDetailResponse(users []entity.User) []UserSummaryResponse {
-	result := make([]UserSummaryResponse, 0, len(users))
-	for _, u := range users {
-		result = append(result, UserSummaryResponse{
-			ID:       u.ID,
-			Username: u.Username,
-			Email:    u.Email,
-			Role:     u.Role,
+func ToGetAllUserDetailResponse(paginated *entity.PaginatedUsers) PaginatedUsersResponse {
+	if paginated == nil {
+		return PaginatedUsersResponse{
+			Items: []UserSummaryResponse{},
+		}
+	}
+
+	items := make([]UserSummaryResponse, 0, len(paginated.Users))
+	for _, u := range paginated.Users {
+		items = append(items, UserSummaryResponse{
+			ID:        u.ID,
+			Username:  u.Username,
+			Email:     u.Email,
+			Role:      u.Role,
+			IsActive:  u.IsActive,
+			UpdatedAt: u.UpdatedAt,
 		})
 	}
-	return result
+
+	return PaginatedUsersResponse{
+		Items: items,
+		Pagination: PaginationMeta{
+			Page:        paginated.Page,
+			Size:        paginated.Size,
+			TotalItems:  paginated.TotalItems,
+			TotalPages:  paginated.TotalPages,
+			HasNext:     paginated.TotalPages > 0 && paginated.Page < paginated.TotalPages,
+			HasPrevious: paginated.Page > 1,
+			Filter:      paginated.Filter,
+			Search:      paginated.Search,
+		},
+	}
 }
 
 func ToGetUserByUUIDResponse(u *entity.User) UserProfileResponse {
