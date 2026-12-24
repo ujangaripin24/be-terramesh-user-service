@@ -55,7 +55,7 @@ func main() {
 		log.Fatalf("[CONFIG] Gagal memuat konfigurasi Token JWT: %v", err)
 	}
 
-	// kafka message broker (terisolasi di internal/shared/message-broker)
+	// kafka message broker
 	kafkaCfg, err := config.LoadKafkaConfig()
 	if err != nil {
 		log.Fatalf("[CONFIG] Gagal memuat konfigurasi Kafka: %v", err)
