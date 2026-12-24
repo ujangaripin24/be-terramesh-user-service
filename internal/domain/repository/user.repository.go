@@ -17,10 +17,41 @@ type UserRepository interface {
 	FindByID(ctx context.Context, id string) (*entity.User, error)
 	UpdateUserDetail(ctx context.Context, id string, user *entity.User) error
 	UpdateRoleUser(ctx context.Context, id string, user *entity.User) error
+	GetAllUserDetail(ctx context.Context) ([]entity.User, error)
 }
 
 type postgresUserRepository struct {
 	db *sql.DB
+}
+
+// GetAllUserDetail implements [UserRepository].
+func (r *postgresUserRepository) GetAllUserDetail(ctx context.Context) ([]entity.User, error) {
+	if r.db == nil {
+		return nil, shared.ErrDatabaseUnavailable
+	}
+
+	const query = `SELECT id, email, role, username FROM tbl_users`
+
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, shared.NewInternalError("Gagal mengambil data user dari tbl_users", err)
+	}
+	defer rows.Close()
+
+	users := []entity.User{}
+	for rows.Next() {
+		var data entity.User
+		if err := rows.Scan(&data.ID, &data.Email, &data.Role, &data.Username); err != nil {
+			return nil, shared.NewInternalError("Gagal mengambil data user dari tbl_users", err)
+		}
+		users = append(users, data)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, shared.NewInternalError("Terjadi kesalahan saat membaca baris data user", err)
+	}
+
+	return users, nil
 }
 
 func NewPostgresUserRepository(db *sql.DB) UserRepository {
@@ -236,6 +267,7 @@ func (r *postgresUserRepository) UpdateRoleUser(ctx context.Context, id string, 
 		    role       = $3,
 		    updated_at = NOW()
 		WHERE id = $1
+			AND LOWER(role) <> 'SUPERADMIN'
 		RETURNING
 			id,
 			event_type,

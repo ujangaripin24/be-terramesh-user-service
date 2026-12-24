@@ -17,6 +17,7 @@ import (
 type UserUsecase interface {
 	SyncActivatedUser(ctx context.Context, eventType string, data entity.UserActivatedEventData) error
 	GetMyProfile(ctx context.Context, userUUID string) (*entity.User, error)
+	GetAllUserDetail(ctx context.Context) ([]entity.User, error)
 	GetUserByUUID(ctx context.Context, userUUID string) (*entity.User, error)
 	UpdateUserDetail(ctx context.Context, userUUID string, req entity.UpdateUserDetailRequest) (*entity.User, error)
 	UpdateUserRole(ctx context.Context, userUUID string, req entity.UpdateUserRoleRequest) (*entity.User, error)
@@ -29,21 +30,9 @@ type userUsecase struct {
 	userEventsTopic string
 }
 
-func NewUserUsecase(
-	userRepo repository.UserRepository,
-	broker messagebroker.MessageBroker,
-	kafkaCfg *config.KafkaConfig,
-) UserUsecase {
-	userEventsTopic := config.DefaultUserEventsTopic
-	if kafkaCfg != nil && strings.TrimSpace(kafkaCfg.UserEventsTopic) != "" {
-		userEventsTopic = strings.TrimSpace(kafkaCfg.UserEventsTopic)
-	}
-
-	return &userUsecase{
-		userRepo:        userRepo,
-		broker:          broker,
-		userEventsTopic: userEventsTopic,
-	}
+// GetAllUserDetail implements [UserUsecase].
+func (u *userUsecase) GetAllUserDetail(ctx context.Context) ([]entity.User, error) {
+	return u.userRepo.GetAllUserDetail(ctx)
 }
 
 func (u *userUsecase) RegisterEventHandlers(consumer *messagebroker.EventConsumer) {
@@ -276,4 +265,21 @@ func (u *userUsecase) UpdateUserRole(ctx context.Context, userUUID string, req e
 	}
 
 	return updateRoleUser, nil
+}
+
+func NewUserUsecase(
+	userRepo repository.UserRepository,
+	broker messagebroker.MessageBroker,
+	kafkaCfg *config.KafkaConfig,
+) UserUsecase {
+	userEventsTopic := config.DefaultUserEventsTopic
+	if kafkaCfg != nil && strings.TrimSpace(kafkaCfg.UserEventsTopic) != "" {
+		userEventsTopic = strings.TrimSpace(kafkaCfg.UserEventsTopic)
+	}
+
+	return &userUsecase{
+		userRepo:        userRepo,
+		broker:          broker,
+		userEventsTopic: userEventsTopic,
+	}
 }

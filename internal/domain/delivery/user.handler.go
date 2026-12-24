@@ -31,6 +31,7 @@ func (h *UserHandler) RegisterRoutes(r *gin.Engine) {
 	userGroup := r.Group("/user", h.authMiddleware)
 	{
 		userGroup.GET("/profile", h.GetMyProfile)
+		userGroup.GET("/get-all", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.GetAllUserDetail)
 		userGroup.PUT("/update/profile", h.UpdateDetailUser)
 		userGroup.PUT("/update/role/profile", h.UpdateRoleUser)
 		userGroup.GET("/useronly", interceptor.RequireRoles(interceptor.RoleUser), h.UserOnly)
@@ -199,6 +200,21 @@ func (h *UserHandler) UpdateRoleUser(c *gin.Context) {
 		http.StatusOK,
 		"[SERVICE-USER] Detail pengguna berhasil diperbarui dari user-service",
 		nil,
+	)
+}
+
+func (h *UserHandler) GetAllUserDetail(c *gin.Context) {
+	users, err := h.userUsecase.GetAllUserDetail(c.Request.Context())
+	if err != nil {
+		shared.ErrorResponse(c, err)
+		return
+	}
+
+	shared.SuccessResponse(
+		c,
+		http.StatusOK,
+		"[SERVICE-USER] Detail pengguna berhasil diambil dari user-service",
+		ToGetAllUserDetailResponse(users),
 	)
 }
 

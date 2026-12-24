@@ -25,6 +25,13 @@ type UserProfileResponse struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+type UserSummaryResponse struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Email    string `json:"email"`
+	Role     string `json:"role"`
+}
+
 func ToUserProfileResponse(u *entity.User) UserProfileResponse {
 	return UserProfileResponse{
 		ID:            u.ID,
@@ -44,6 +51,19 @@ func ToUserProfileResponse(u *entity.User) UserProfileResponse {
 		CreatedAt:     u.CreatedAt,
 		UpdatedAt:     u.UpdatedAt,
 	}
+}
+
+func ToGetAllUserDetailResponse(users []entity.User) []UserSummaryResponse {
+	result := make([]UserSummaryResponse, 0, len(users))
+	for _, u := range users {
+		result = append(result, UserSummaryResponse{
+			ID:       u.ID,
+			Username: u.Username,
+			Email:    u.Email,
+			Role:     u.Role,
+		})
+	}
+	return result
 }
 
 func ToGetUserByUUIDResponse(u *entity.User) UserProfileResponse {
