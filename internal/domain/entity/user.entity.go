@@ -67,6 +67,8 @@ type UserDetailUpdatedEventData struct {
 	Username      string    `json:"username"`
 	Email         string    `json:"email"`
 	Role          string    `json:"role"`
+	Provider      string    `json:"provider"`
+	IsActive      bool      `json:"is_active"`
 	FirstName     string    `json:"first_name"`
 	LastName      string    `json:"last_name"`
 	CompanyName   string    `json:"company_name"`
@@ -75,6 +77,7 @@ type UserDetailUpdatedEventData struct {
 	LinkPict      string    `json:"link_pict"`
 	LinkCoverPict string    `json:"link_cover_pict"`
 	UUIDCompany   string    `json:"uuid_company"`
+	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
@@ -83,6 +86,9 @@ type UserRoleUpdatedEventData struct {
 	Username  string    `json:"username"`
 	Email     string    `json:"email"`
 	Role      string    `json:"role"`
+	Provider  string    `json:"provider"`
+	IsActive  bool      `json:"is_active"`
+	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 

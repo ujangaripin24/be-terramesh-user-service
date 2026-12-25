@@ -227,6 +227,8 @@ func (u *userUsecase) UpdateUserDetail(ctx context.Context, userUUID string, req
 					Username:      updateDetailUser.Username,
 					Email:         updateDetailUser.Email,
 					Role:          updateDetailUser.Role,
+					Provider:      updateDetailUser.Provider,
+					IsActive:      updateDetailUser.IsActive,
 					FirstName:     updateDetailUser.FirstName,
 					LastName:      updateDetailUser.LastName,
 					CompanyName:   updateDetailUser.CompanyName,
@@ -235,6 +237,7 @@ func (u *userUsecase) UpdateUserDetail(ctx context.Context, userUUID string, req
 					LinkPict:      updateDetailUser.LinkPict,
 					LinkCoverPict: updateDetailUser.LinkCoverPict,
 					UUIDCompany:   updateDetailUser.UUIDCompany,
+					CreatedAt:     updateDetailUser.CreatedAt.UTC(),
 					UpdatedAt:     updateDetailUser.UpdatedAt.UTC(),
 				},
 			})
@@ -290,6 +293,9 @@ func (u *userUsecase) UpdateUserRole(ctx context.Context, userUUID string, req e
 					Username:  updateRoleUser.Username,
 					Email:     updateRoleUser.Email,
 					Role:      updateRoleUser.Role,
+					Provider:  updateRoleUser.Provider,
+					IsActive:  updateRoleUser.IsActive,
+					CreatedAt: updateRoleUser.CreatedAt.UTC(),
 					UpdatedAt: updateRoleUser.UpdatedAt.UTC(),
 				},
 			})
