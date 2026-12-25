@@ -326,7 +326,6 @@ func (r *postgresUserRepository) UpdateRoleUser(ctx context.Context, id string, 
 		    role       = $3,
 		    updated_at = NOW()
 		WHERE id = $1
-			AND LOWER(role) <> 'SUPERADMIN'
 		RETURNING
 			id,
 			event_type,
