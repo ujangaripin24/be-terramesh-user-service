@@ -74,6 +74,9 @@ func main() {
 	userRepo := repository.NewPostgresUserRepository(db)
 	userUsecase := usecase.NewUserUsecase(userRepo, broker, kafkaCfg)
 
+	companyRepo := repository.NewPostgresCompanyRepository(db)
+	companyUsecase := usecase.NewCompanyUsecase(companyRepo)
+
 	// jalankan worker outbox & consumer secara asynchronous di background
 	var workerWG sync.WaitGroup
 	workerWG.Add(1)
@@ -94,6 +97,7 @@ func main() {
 	blacklistChecker := interceptor.NewRedisBlacklistChecker(rdb)
 	userMiddleware := interceptor.VerifyTokenMiddleware(tokenCfg.AccessSecret, blacklistChecker)
 	userHandler := delivery.NewUserHandler(userUsecase, userMiddleware)
+	companyHandler := delivery.NewCompanyHandler(companyUsecase, userMiddleware)
 
 	r := gin.Default()
 
@@ -106,6 +110,7 @@ func main() {
 	})
 
 	userHandler.RegisterRoutes(r)
+	companyHandler.CompanyRoutes(r)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.AppPort,

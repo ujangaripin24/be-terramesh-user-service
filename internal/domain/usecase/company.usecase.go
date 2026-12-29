@@ -6,6 +6,7 @@ import (
 	"be-terramesh-user-service/internal/shared"
 	"context"
 	"log"
+	"strings"
 )
 
 type CompanyUsecase interface {
@@ -18,7 +19,9 @@ type companyUsecase struct {
 
 // CompanyCreate implements [CompanyUsecase].
 func (c *companyUsecase) CompanyCreate(ctx context.Context, input *entity.CreateCompany) (*entity.Company, error) {
-	existingByName, err := c.companyRepo.ExistByName(ctx, input.Name)
+	cleanName := strings.TrimSpace(input.Name)
+
+	existingByName, err := c.companyRepo.ExistByName(ctx, cleanName)
 	if err != nil {
 		return nil, err
 	}
@@ -28,25 +31,25 @@ func (c *companyUsecase) CompanyCreate(ctx context.Context, input *entity.Create
 
 	newCompany := &entity.Company{
 		EventType:           entity.EventTypeCompanyCreate,
-		Name:                input.Name,
-		Address:             input.Address,
-		LinkLocationCompany: input.LinkLocationCompany,
+		Name:                cleanName,
+		Address:             strings.TrimSpace(input.Address),
+		LinkLocationCompany: strings.TrimSpace(input.LinkLocationCompany),
 		Latitude:            input.Latitude,
 		Longitude:           input.Longitude,
-		Instagram:           input.Instagram,
-		Tiktok:              input.Tiktok,
-		Facebook:            input.Facebook,
-		Website:             input.Website,
+		Instagram:           strings.TrimSpace(input.Instagram),
+		Tiktok:              strings.TrimSpace(input.Tiktok),
+		Facebook:            strings.TrimSpace(input.Facebook),
+		Website:             strings.TrimSpace(input.Website),
 	}
 
-	createCompany, err := c.companyRepo.CompanyCreate(ctx, newCompany)
+	createdCompany, err := c.companyRepo.CompanyCreate(ctx, newCompany)
 	if err != nil {
 		return nil, err
 	}
 
-	log.Printf("[company.usecase.go] create company success: %+v", createCompany)
+	log.Printf("[company.usecase.go] create company success: %+v", createdCompany)
 
-	return createCompany, nil
+	return createdCompany, nil
 }
 
 func NewCompanyUsecase(
