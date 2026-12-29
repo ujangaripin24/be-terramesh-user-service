@@ -5,13 +5,10 @@ import (
 	"be-terramesh-user-service/internal/domain/usecase"
 	"be-terramesh-user-service/internal/shared"
 	"be-terramesh-user-service/internal/shared/interceptor"
-	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/gin-gonic/gin/binding"
 )
 
 type CompanyHandler struct {
@@ -29,20 +26,21 @@ func NewCompanyHandler(
 	}
 }
 
-func (h *CompanyHandler) CompanyRoutes(c *gin.Engine) {
-	companyGroup := c.Group("/company", h.authMiddleware)
+func (h *CompanyHandler) RegisterRoutes(r *gin.Engine) {
+	companyGroup := r.Group("/company", h.authMiddleware)
 	{
-		companyGroup.POST("/create", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.CreateCompanyData)
-		companyGroup.GET("/get-all", h.GetAllCompanyData)
-		companyGroup.GET("/detail/:company_uuid", h.GetCompanyByUUID)
-		companyGroup.PUT("/update/:company_uuid", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.UpdateCompanyData)
-		companyGroup.DELETE("/delete/:company_uuid", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.DeleteCompanyData)
+		companyGroup.POST("/create", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.Create)
+		companyGroup.GET("/get-all", h.GetAll)
+		companyGroup.GET("/detail/:company_uuid", h.GetByID)
+		companyGroup.PUT("/update/:company_uuid", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.Update)
+		companyGroup.PATCH("/update/:company_uuid", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.Update)
+		companyGroup.DELETE("/delete/:company_uuid", interceptor.RequireRoles(interceptor.RoleSuperAdmin), h.Delete)
 	}
 }
 
-func (h *CompanyHandler) CreateCompanyData(c *gin.Context) {
+func (h *CompanyHandler) Create(c *gin.Context) {
 	var req CreateCompanyRequest
-	if err := decodeStrictJSON(c, &req); err != nil {
+	if err := shared.DecodeStrictJSON(c, &req); err != nil {
 		shared.ErrorResponse(c, err)
 		return
 	}
@@ -55,12 +53,12 @@ func (h *CompanyHandler) CreateCompanyData(c *gin.Context) {
 	req.Facebook = strings.TrimSpace(req.Facebook)
 	req.Website = strings.TrimSpace(req.Website)
 
-	if err := binding.Validator.ValidateStruct(&req); err != nil {
-		shared.ErrorResponse(c, shared.ParseBindError(err))
+	if err := shared.ValidateStruct(&req); err != nil {
+		shared.ErrorResponse(c, err)
 		return
 	}
 
-	companyCreated, err := h.companyUsecase.CompanyCreate(c.Request.Context(), &entity.CreateCompany{
+	created, err := h.companyUsecase.Create(c.Request.Context(), &entity.CreateCompanyInput{
 		Name:                req.Name,
 		Address:             req.Address,
 		LinkLocationCompany: req.LinkLocationCompany,
@@ -80,63 +78,18 @@ func (h *CompanyHandler) CreateCompanyData(c *gin.Context) {
 		c,
 		http.StatusCreated,
 		"[SERVICE-USER] Berhasil membuat data company",
-		ToCompanyResponse(companyCreated),
+		ToCompanyResponse(created),
 	)
 }
 
-func (h *CompanyHandler) GetAllCompanyData(c *gin.Context) {
-	var fieldErrors []shared.ValidationFieldError
-
-	page := usecase.DefaultPaginationPage
-	if rawPage := strings.TrimSpace(c.Query("page")); rawPage != "" {
-		parsedPage, err := strconv.Atoi(rawPage)
-		if err != nil || parsedPage < 1 {
-			fieldErrors = append(fieldErrors, shared.ValidationFieldError{
-				Field:   "page",
-				Message: "page harus berupa angka bulat minimal 1",
-			})
-		} else {
-			page = parsedPage
-		}
-	}
-
-	size := usecase.DefaultPaginationSize
-	if rawSize := strings.TrimSpace(c.Query("size")); rawSize != "" {
-		parsedSize, err := strconv.Atoi(rawSize)
-		if err != nil || parsedSize < 1 || parsedSize > usecase.MaxPaginationSize {
-			fieldErrors = append(fieldErrors, shared.ValidationFieldError{
-				Field:   "size",
-				Message: fmt.Sprintf("size harus berupa angka bulat antara 1 sampai %d", usecase.MaxPaginationSize),
-			})
-		} else {
-			size = parsedSize
-		}
-	}
-
-	filter := strings.ToLower(strings.TrimSpace(c.DefaultQuery("filter", entity.SortFilterNews)))
-	if filter != entity.SortFilterNews && filter != entity.SortFilterOlds {
-		fieldErrors = append(fieldErrors, shared.ValidationFieldError{
-			Field:   "filter",
-			Message: "filter harus bernilai 'news' (terbaru) atau 'olds' (terlama)",
-		})
-	}
-
-	if len(fieldErrors) > 0 {
-		shared.ErrorResponse(c, shared.NewValidationError(fieldErrors))
+func (h *CompanyHandler) GetAll(c *gin.Context) {
+	listQuery, queryErr := shared.ParseListQuery(c, "name")
+	if queryErr != nil {
+		shared.ErrorResponse(c, queryErr)
 		return
 	}
 
-	search := strings.TrimSpace(c.Query("search"))
-	if search == "" {
-		search = strings.TrimSpace(c.Query("name"))
-	}
-
-	paginatedCompanies, err := h.companyUsecase.CompanyGetAll(c.Request.Context(), entity.GetAllCompaniesFilter{
-		Search: search,
-		Page:   page,
-		Size:   size,
-		Filter: filter,
-	})
+	paginatedCompanies, err := h.companyUsecase.GetAll(c.Request.Context(), listQuery)
 	if err != nil {
 		shared.ErrorResponse(c, err)
 		return
@@ -150,10 +103,10 @@ func (h *CompanyHandler) GetAllCompanyData(c *gin.Context) {
 	)
 }
 
-func (h *CompanyHandler) GetCompanyByUUID(c *gin.Context) {
+func (h *CompanyHandler) GetByID(c *gin.Context) {
 	rawUUID := c.Param("company_uuid")
 
-	company, err := h.companyUsecase.CompanyGetByID(c.Request.Context(), rawUUID)
+	company, err := h.companyUsecase.GetByID(c.Request.Context(), rawUUID)
 	if err != nil {
 		shared.ErrorResponse(c, err)
 		return
@@ -167,11 +120,11 @@ func (h *CompanyHandler) GetCompanyByUUID(c *gin.Context) {
 	)
 }
 
-func (h *CompanyHandler) UpdateCompanyData(c *gin.Context) {
+func (h *CompanyHandler) Update(c *gin.Context) {
 	rawUUID := c.Param("company_uuid")
 
 	var req UpdateCompanyRequest
-	if err := decodeStrictJSON(c, &req); err != nil {
+	if err := shared.DecodeStrictJSON(c, &req); err != nil {
 		shared.ErrorResponse(c, err)
 		return
 	}
@@ -184,12 +137,12 @@ func (h *CompanyHandler) UpdateCompanyData(c *gin.Context) {
 	req.Facebook = strings.TrimSpace(req.Facebook)
 	req.Website = strings.TrimSpace(req.Website)
 
-	if err := binding.Validator.ValidateStruct(&req); err != nil {
-		shared.ErrorResponse(c, shared.ParseBindError(err))
+	if err := shared.ValidateStruct(&req); err != nil {
+		shared.ErrorResponse(c, err)
 		return
 	}
 
-	companyUpdated, err := h.companyUsecase.CompanyUpdate(c.Request.Context(), rawUUID, &entity.UpdateCompany{
+	updated, err := h.companyUsecase.Update(c.Request.Context(), rawUUID, &entity.UpdateCompanyInput{
 		Name:                req.Name,
 		Address:             req.Address,
 		LinkLocationCompany: req.LinkLocationCompany,
@@ -209,14 +162,14 @@ func (h *CompanyHandler) UpdateCompanyData(c *gin.Context) {
 		c,
 		http.StatusOK,
 		"[SERVICE-USER] Data company berhasil diperbarui",
-		ToCompanyResponse(companyUpdated),
+		ToCompanyResponse(updated),
 	)
 }
 
-func (h *CompanyHandler) DeleteCompanyData(c *gin.Context) {
+func (h *CompanyHandler) Delete(c *gin.Context) {
 	rawUUID := c.Param("company_uuid")
 
-	if err := h.companyUsecase.CompanyDelete(c.Request.Context(), rawUUID); err != nil {
+	if err := h.companyUsecase.Delete(c.Request.Context(), rawUUID); err != nil {
 		shared.ErrorResponse(c, err)
 		return
 	}
