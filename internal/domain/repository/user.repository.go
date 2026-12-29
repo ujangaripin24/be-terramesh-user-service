@@ -1,116 +1,27 @@
 package repository
 
 import (
+	"be-terramesh-user-service/internal/domain/entity"
+	"be-terramesh-user-service/internal/shared"
+	messagebroker "be-terramesh-user-service/internal/shared/message-broker"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
-
-	"be-terramesh-user-service/internal/domain/entity"
-	"be-terramesh-user-service/internal/shared"
-	messagebroker "be-terramesh-user-service/internal/shared/message-broker"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type UserRepository interface {
 	UpsertFromEvent(ctx context.Context, user *entity.User) error
+	FindAll(ctx context.Context, query shared.ListQuery) (*entity.PaginatedUsers, error)
 	FindByID(ctx context.Context, id string) (*entity.User, error)
-	UpdateUserDetail(ctx context.Context, id string, user *entity.User) error
-	UpdateRoleUser(ctx context.Context, id string, user *entity.User) error
-	GetAllUserDetail(ctx context.Context, filter entity.GetAllUsersFilter) (*entity.PaginatedUsers, error)
+	UpdateDetail(ctx context.Context, id string, user *entity.User) error
+	UpdateRole(ctx context.Context, id string, user *entity.User) error
 }
 
 type postgresUserRepository struct {
 	db *sql.DB
-}
-
-// GetAllUserDetail implements [UserRepository].
-func (r *postgresUserRepository) GetAllUserDetail(ctx context.Context, filter entity.GetAllUsersFilter) (*entity.PaginatedUsers, error) {
-	if r.db == nil {
-		return nil, shared.ErrDatabaseUnavailable
-	}
-
-	exec := messagebroker.ExtractDBTX(ctx, r.db)
-
-	cleanSearch := strings.TrimSpace(filter.Search)
-	likePattern := "%" + escapeLikePattern(cleanSearch) + "%"
-
-	const countQuery = `
-		SELECT COUNT(*)
-		FROM tbl_users
-		WHERE ($1 = '' OR email ILIKE $2 ESCAPE '\')
-	`
-
-	var totalItems int64
-	if err := exec.QueryRowContext(ctx, countQuery, cleanSearch, likePattern).Scan(&totalItems); err != nil {
-		return nil, shared.NewInternalError("Gagal menghitung total data user dari tbl_users", err)
-	}
-
-	sortDirection := "DESC"
-	if strings.EqualFold(filter.Filter, entity.SortFilterOlds) {
-		sortDirection = "ASC"
-	}
-
-	offset := (filter.Page - 1) * filter.Size
-	dataQuery := fmt.Sprintf(`
-		SELECT id, email, role, username, is_active, updated_at
-		FROM tbl_users
-		WHERE ($1 = '' OR email ILIKE $2 ESCAPE '\')
-		ORDER BY updated_at %s, id ASC
-		LIMIT $3 OFFSET $4
-	`, sortDirection)
-
-	rows, err := exec.QueryContext(ctx, dataQuery, cleanSearch, likePattern, filter.Size, offset)
-	if err != nil {
-		return nil, shared.NewInternalError("Gagal mengambil data user dari tbl_users", err)
-	}
-	defer rows.Close()
-
-	users := make([]entity.User, 0, filter.Size)
-	for rows.Next() {
-		var data entity.User
-		if err := rows.Scan(
-			&data.ID,
-			&data.Email,
-			&data.Role,
-			&data.Username,
-			&data.IsActive,
-			&data.UpdatedAt,
-		); err != nil {
-			return nil, shared.NewInternalError("Gagal membaca baris data user dari tbl_users", err)
-		}
-		users = append(users, data)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, shared.NewInternalError("Terjadi kesalahan saat iterasi baris data user", err)
-	}
-
-	totalPages := 0
-	if totalItems > 0 {
-		totalPages = int((totalItems + int64(filter.Size) - 1) / int64(filter.Size))
-	}
-
-	return &entity.PaginatedUsers{
-		Users:      users,
-		TotalItems: totalItems,
-		Page:       filter.Page,
-		Size:       filter.Size,
-		TotalPages: totalPages,
-		Filter:     filter.Filter,
-		Search:     cleanSearch,
-	}, nil
-}
-
-func escapeLikePattern(value string) string {
-	replacer := strings.NewReplacer(
-		`\`, `\\`,
-		`%`, `\%`,
-		`_`, `\_`,
-	)
-	return replacer.Replace(value)
 }
 
 func NewPostgresUserRepository(db *sql.DB) UserRepository {
@@ -165,6 +76,66 @@ func (r *postgresUserRepository) UpsertFromEvent(ctx context.Context, user *enti
 	}
 
 	return nil
+}
+
+func (r *postgresUserRepository) FindAll(ctx context.Context, query shared.ListQuery) (*entity.PaginatedUsers, error) {
+	if r.db == nil {
+		return nil, shared.ErrDatabaseUnavailable
+	}
+
+	exec := messagebroker.ExtractDBTX(ctx, r.db)
+	likePattern := query.LikePattern()
+
+	const countQuery = `
+		SELECT COUNT(*)
+		FROM tbl_users
+		WHERE ($1 = '' OR email ILIKE $2 ESCAPE '\')
+	`
+
+	var totalItems int64
+	if err := exec.QueryRowContext(ctx, countQuery, query.Search, likePattern).Scan(&totalItems); err != nil {
+		return nil, shared.NewInternalError("Gagal menghitung total data user dari tbl_users", err)
+	}
+
+	dataQuery := fmt.Sprintf(`
+		SELECT id, email, role, username, is_active, updated_at
+		FROM tbl_users
+		WHERE ($1 = '' OR email ILIKE $2 ESCAPE '\')
+		ORDER BY updated_at %s, id ASC
+		LIMIT $3 OFFSET $4
+	`, query.SortDirection())
+
+	rows, err := exec.QueryContext(ctx, dataQuery, query.Search, likePattern, query.Size, query.Offset())
+	if err != nil {
+		return nil, shared.NewInternalError("Gagal mengambil daftar user dari tbl_users", err)
+	}
+	defer rows.Close()
+
+	users := make([]entity.User, 0, query.Size)
+	for rows.Next() {
+		var u entity.User
+		if err := rows.Scan(
+			&u.ID,
+			&u.Email,
+			&u.Role,
+			&u.Username,
+			&u.IsActive,
+			&u.UpdatedAt,
+		); err != nil {
+			return nil, shared.NewInternalError("Gagal membaca baris data user dari tbl_users", err)
+		}
+		users = append(users, u)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, shared.NewInternalError("Terjadi kesalahan saat iterasi baris data user", err)
+	}
+
+	return &entity.PaginatedUsers{
+		Users:      users,
+		TotalItems: totalItems,
+		Query:      query,
+	}, nil
 }
 
 func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*entity.User, error) {
@@ -227,8 +198,7 @@ func (r *postgresUserRepository) FindByID(ctx context.Context, id string) (*enti
 	return user, nil
 }
 
-// UpdateUserDetail implements [UserRepository].
-func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string, user *entity.User) error {
+func (r *postgresUserRepository) UpdateDetail(ctx context.Context, id string, user *entity.User) error {
 	if r.db == nil {
 		return shared.ErrDatabaseUnavailable
 	}
@@ -313,8 +283,7 @@ func (r *postgresUserRepository) UpdateUserDetail(ctx context.Context, id string
 	return nil
 }
 
-// UpdateRoleUser implements [UserRepository].
-func (r *postgresUserRepository) UpdateRoleUser(ctx context.Context, id string, user *entity.User) error {
+func (r *postgresUserRepository) UpdateRole(ctx context.Context, id string, user *entity.User) error {
 	if r.db == nil {
 		return shared.ErrDatabaseUnavailable
 	}
