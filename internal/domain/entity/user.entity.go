@@ -1,6 +1,9 @@
 package entity
 
-import "time"
+import (
+	"be-terramesh-user-service/internal/shared"
+	"time"
+)
 
 type UserRole string
 
@@ -16,11 +19,6 @@ const (
 	RoleAdmin      UserRole = "ADMIN"
 	RoleUser       UserRole = "USER"
 	RoleGuest      UserRole = "GUEST"
-)
-
-const (
-	SortFilterNews = "news"
-	SortFilterOlds = "olds"
 )
 
 type User struct {
@@ -41,6 +39,27 @@ type User struct {
 	UUIDCompany   string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type UpdateUserDetailInput struct {
+	FirstName     string
+	LastName      string
+	CompanyName   string
+	Address       string
+	PhoneNumber   string
+	LinkPict      string
+	LinkCoverPict string
+	UUIDCompany   string
+}
+
+type UpdateUserRoleInput struct {
+	Role UserRole
+}
+
+type PaginatedUsers struct {
+	Users      []User
+	TotalItems int64
+	Query      shared.ListQuery
 }
 
 type UserActivatedEventData struct {
@@ -90,37 +109,4 @@ type UserRoleUpdatedEventData struct {
 	IsActive  bool      `json:"is_active"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
-}
-
-type UpdateUserDetailRequest struct {
-	FirstName     string `json:"first_name" binding:"required,max=100"`
-	LastName      string `json:"last_name" binding:"required,max=100"`
-	CompanyName   string `json:"company_name" binding:"omitempty,max=100"`
-	Address       string `json:"address" binding:"omitempty"`
-	PhoneNumber   string `json:"phone_number" binding:"omitempty,max=100"`
-	LinkPict      string `json:"link_pict" binding:"omitempty,max=100"`
-	LinkCoverPict string `json:"link_cover_pict" binding:"omitempty,max=100"`
-	UUIDCompany   string `json:"uuid_company" binding:"omitempty,uuid"`
-}
-
-type UpdateUserRoleRequest struct {
-	Role      UserRole  `json:"role" binding:"required,oneof=SUPERADMIN ADMIN USER GUEST"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-type GetAllUsersFilter struct {
-	Search string
-	Page   int
-	Size   int
-	Filter string
-}
-
-type PaginatedUsers struct {
-	Users      []User
-	TotalItems int64
-	Page       int
-	Size       int
-	TotalPages int
-	Filter     string
-	Search     string
 }
