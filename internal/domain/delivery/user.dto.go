@@ -1,10 +1,25 @@
 package delivery
 
 import (
-	"time"
-
 	"be-terramesh-user-service/internal/domain/entity"
+	"be-terramesh-user-service/internal/shared"
+	"time"
 )
+
+type UpdateUserDetailRequest struct {
+	FirstName     string `json:"first_name" binding:"required,max=100"`
+	LastName      string `json:"last_name" binding:"required,max=100"`
+	CompanyName   string `json:"company_name" binding:"omitempty,max=100"`
+	Address       string `json:"address" binding:"omitempty"`
+	PhoneNumber   string `json:"phone_number" binding:"omitempty,max=100"`
+	LinkPict      string `json:"link_pict" binding:"omitempty,max=100"`
+	LinkCoverPict string `json:"link_cover_pict" binding:"omitempty,max=100"`
+	UUIDCompany   string `json:"uuid_company" binding:"omitempty,uuid"`
+}
+
+type UpdateUserRoleRequest struct {
+	Role entity.UserRole `json:"role" binding:"required,oneof=SUPERADMIN ADMIN USER GUEST"`
+}
 
 type UserProfileResponse struct {
 	ID            string    `json:"id"`
@@ -16,6 +31,7 @@ type UserProfileResponse struct {
 	IsActive      bool      `json:"is_active"`
 	FirstName     string    `json:"first_name"`
 	LastName      string    `json:"last_name"`
+	CompanyName   string    `json:"company_name"`
 	Address       string    `json:"address"`
 	PhoneNumber   string    `json:"phone_number"`
 	LinkPict      string    `json:"link_pict"`
@@ -34,23 +50,10 @@ type UserSummaryResponse struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type PaginationMeta struct {
-	Page        int    `json:"page"`
-	Size        int    `json:"size"`
-	TotalItems  int64  `json:"total_items"`
-	TotalPages  int    `json:"total_pages"`
-	HasNext     bool   `json:"has_next"`
-	HasPrevious bool   `json:"has_previous"`
-	Filter      string `json:"filter"`
-	Search      string `json:"search,omitempty"`
-}
-
-type PaginatedUsersResponse struct {
-	Items      []UserSummaryResponse `json:"items"`
-	Pagination PaginationMeta        `json:"pagination"`
-}
-
 func ToUserProfileResponse(u *entity.User) UserProfileResponse {
+	if u == nil {
+		return UserProfileResponse{}
+	}
 	return UserProfileResponse{
 		ID:            u.ID,
 		EventType:     u.EventType,
@@ -61,6 +64,7 @@ func ToUserProfileResponse(u *entity.User) UserProfileResponse {
 		IsActive:      u.IsActive,
 		FirstName:     u.FirstName,
 		LastName:      u.LastName,
+		CompanyName:   u.CompanyName,
 		Address:       u.Address,
 		PhoneNumber:   u.PhoneNumber,
 		LinkPict:      u.LinkPict,
@@ -71,11 +75,13 @@ func ToUserProfileResponse(u *entity.User) UserProfileResponse {
 	}
 }
 
-func ToGetAllUserDetailResponse(paginated *entity.PaginatedUsers) PaginatedUsersResponse {
+func ToPaginatedUsersResponse(paginated *entity.PaginatedUsers) shared.PaginatedResponse[UserSummaryResponse] {
 	if paginated == nil {
-		return PaginatedUsersResponse{
-			Items: []UserSummaryResponse{},
-		}
+		return shared.NewPaginatedResponse([]UserSummaryResponse{}, 0, shared.ListQuery{
+			Page:   shared.DefaultPage,
+			Size:   shared.DefaultSize,
+			Filter: shared.SortFilterNews,
+		})
 	}
 
 	items := make([]UserSummaryResponse, 0, len(paginated.Users))
@@ -90,21 +96,5 @@ func ToGetAllUserDetailResponse(paginated *entity.PaginatedUsers) PaginatedUsers
 		})
 	}
 
-	return PaginatedUsersResponse{
-		Items: items,
-		Pagination: PaginationMeta{
-			Page:        paginated.Page,
-			Size:        paginated.Size,
-			TotalItems:  paginated.TotalItems,
-			TotalPages:  paginated.TotalPages,
-			HasNext:     paginated.TotalPages > 0 && paginated.Page < paginated.TotalPages,
-			HasPrevious: paginated.Page > 1,
-			Filter:      paginated.Filter,
-			Search:      paginated.Search,
-		},
-	}
-}
-
-func ToGetUserByUUIDResponse(u *entity.User) UserProfileResponse {
-	return ToUserProfileResponse(u)
+	return shared.NewPaginatedResponse(items, paginated.TotalItems, paginated.Query)
 }

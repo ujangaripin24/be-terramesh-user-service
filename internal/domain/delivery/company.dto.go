@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"be-terramesh-user-service/internal/domain/entity"
+	"be-terramesh-user-service/internal/shared"
 	"time"
 )
 
@@ -45,11 +46,6 @@ type CompanyResponse struct {
 	UpdatedAt           time.Time `json:"updated_at"`
 }
 
-type PaginatedCompaniesResponse struct {
-	Items      []CompanyResponse `json:"items"`
-	Pagination PaginationMeta    `json:"pagination"`
-}
-
 func ToCompanyResponse(c *entity.Company) CompanyResponse {
 	if c == nil {
 		return CompanyResponse{}
@@ -71,11 +67,13 @@ func ToCompanyResponse(c *entity.Company) CompanyResponse {
 	}
 }
 
-func ToPaginatedCompaniesResponse(paginated *entity.PaginatedCompanies) PaginatedCompaniesResponse {
+func ToPaginatedCompaniesResponse(paginated *entity.PaginatedCompanies) shared.PaginatedResponse[CompanyResponse] {
 	if paginated == nil {
-		return PaginatedCompaniesResponse{
-			Items: []CompanyResponse{},
-		}
+		return shared.NewPaginatedResponse([]CompanyResponse{}, 0, shared.ListQuery{
+			Page:   shared.DefaultPage,
+			Size:   shared.DefaultSize,
+			Filter: shared.SortFilterNews,
+		})
 	}
 
 	items := make([]CompanyResponse, 0, len(paginated.Companies))
@@ -83,17 +81,5 @@ func ToPaginatedCompaniesResponse(paginated *entity.PaginatedCompanies) Paginate
 		items = append(items, ToCompanyResponse(&paginated.Companies[i]))
 	}
 
-	return PaginatedCompaniesResponse{
-		Items: items,
-		Pagination: PaginationMeta{
-			Page:        paginated.Page,
-			Size:        paginated.Size,
-			TotalItems:  paginated.TotalItems,
-			TotalPages:  paginated.TotalPages,
-			HasNext:     paginated.TotalPages > 0 && paginated.Page < paginated.TotalPages,
-			HasPrevious: paginated.Page > 1,
-			Filter:      paginated.Filter,
-			Search:      paginated.Search,
-		},
-	}
+	return shared.NewPaginatedResponse(items, paginated.TotalItems, paginated.Query)
 }
