@@ -35,3 +35,32 @@ type CreateCompany struct {
 	Facebook            string
 	Website             string
 }
+
+type UpdateCompany struct {
+	Name                string
+	Address             string
+	LinkLocationCompany string
+	Latitude            float64
+	Longitude           float64
+	Instagram           string
+	Tiktok              string
+	Facebook            string
+	Website             string
+}
+
+type GetAllCompaniesFilter struct {
+	Search string
+	Page   int
+	Size   int
+	Filter string
+}
+
+type PaginatedCompanies struct {
+	Companies  []Company
+	TotalItems int64
+	Page       int
+	Size       int
+	TotalPages int
+	Filter     string
+	Search     string
+}

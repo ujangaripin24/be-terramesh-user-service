@@ -74,7 +74,12 @@ var (
 	ErrCompanyNotFound = &AppError{
 		StatusCode: http.StatusNotFound,
 		Code:       "COMPANY_NOT_FOUND",
-		Message:    "Data perusahaan (uuid_company) tidak ditemukan",
+		Message:    "Data perusahaan tidak ditemukan",
+	}
+	ErrInvalidCompanyUUID = &AppError{
+		StatusCode: http.StatusBadRequest,
+		Code:       "INVALID_COMPANY_UUID",
+		Message:    "Format UUID perusahaan tidak valid",
 	}
 	ErrComapnyNameAlreadyExisting = &AppError{
 		StatusCode: http.StatusConflict,
