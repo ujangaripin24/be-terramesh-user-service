@@ -110,7 +110,7 @@ func main() {
 	})
 
 	userHandler.RegisterRoutes(r)
-	companyHandler.CompanyRoutes(r)
+	companyHandler.RegisterRoutes(r)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.AppPort,

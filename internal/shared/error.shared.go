@@ -81,7 +81,7 @@ var (
 		Code:       "INVALID_COMPANY_UUID",
 		Message:    "Format UUID perusahaan tidak valid",
 	}
-	ErrComapnyNameAlreadyExisting = &AppError{
+	ErrCompanyNameAlreadyExists = &AppError{
 		StatusCode: http.StatusConflict,
 		Code:       "COMPANY_ALREADY_EXISTING",
 		Message:    "Nama perusahaan sudah digunakan, silakan pilih nama perusahaan lain",
