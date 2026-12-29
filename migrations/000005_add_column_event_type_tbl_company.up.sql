@@ -1,0 +1,2 @@
+ALTER TABLE tbl_company
+ADD COLUMN event_type VARCHAR(100) NOT NULL;

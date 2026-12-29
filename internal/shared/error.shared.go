@@ -76,6 +76,11 @@ var (
 		Code:       "COMPANY_NOT_FOUND",
 		Message:    "Data perusahaan (uuid_company) tidak ditemukan",
 	}
+	ErrComapnyNameAlreadyExisting = &AppError{
+		StatusCode: http.StatusConflict,
+		Code:       "COMPANY_ALREADY_EXISTING",
+		Message:    "Nama perusahaan sudah digunakan, silakan pilih nama perusahaan lain",
+	}
 	ErrInvalidCredentials = &AppError{
 		StatusCode: http.StatusUnauthorized,
 		Code:       "INVALID_CREDENTIALS",

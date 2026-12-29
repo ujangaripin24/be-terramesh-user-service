@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 )
@@ -169,4 +170,32 @@ func formatValidationMessage(field string, fe validator.FieldError) string {
 	default:
 		return fmt.Sprintf("%s tidak memenuhi aturan validasi (%s)", field, fe.Tag())
 	}
+}
+
+func decodeStrictJSON(c *gin.Context, dst any) *AppError {
+	if c.Request.Body == nil {
+		return NewBadRequestError(
+			"EMPTY_REQUEST_BODY",
+			"Request body JSON tidak boleh kosong",
+			nil,
+		)
+	}
+
+	dec := json.NewDecoder(c.Request.Body)
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(dst); err != nil {
+		return ParseBindError(err)
+	}
+
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		return NewBadRequestError(
+			"INVALID_JSON_SYNTAX",
+			"Request body hanya boleh berisi satu objek JSON yang valid",
+			err,
+		)
+	}
+
+	return nil
 }
