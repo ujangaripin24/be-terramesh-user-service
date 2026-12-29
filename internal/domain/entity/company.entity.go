@@ -1,6 +1,9 @@
 package entity
 
-import "time"
+import (
+	"be-terramesh-user-service/internal/shared"
+	"time"
+)
 
 const (
 	EventTypeCompanyCreate = "COMPANY_CREATE"
@@ -24,7 +27,7 @@ type Company struct {
 	UpdatedAt           time.Time
 }
 
-type CreateCompany struct {
+type CreateCompanyInput struct {
 	Name                string
 	Address             string
 	LinkLocationCompany string
@@ -36,7 +39,7 @@ type CreateCompany struct {
 	Website             string
 }
 
-type UpdateCompany struct {
+type UpdateCompanyInput struct {
 	Name                string
 	Address             string
 	LinkLocationCompany string
@@ -46,21 +49,10 @@ type UpdateCompany struct {
 	Tiktok              string
 	Facebook            string
 	Website             string
-}
-
-type GetAllCompaniesFilter struct {
-	Search string
-	Page   int
-	Size   int
-	Filter string
 }
 
 type PaginatedCompanies struct {
 	Companies  []Company
 	TotalItems int64
-	Page       int
-	Size       int
-	TotalPages int
-	Filter     string
-	Search     string
+	Query      shared.ListQuery
 }

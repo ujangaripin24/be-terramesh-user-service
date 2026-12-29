@@ -5,16 +5,15 @@ import (
 	"be-terramesh-user-service/internal/domain/repository"
 	"be-terramesh-user-service/internal/shared"
 	"context"
-	"fmt"
 	"strings"
 )
 
 type CompanyUsecase interface {
-	CompanyCreate(ctx context.Context, input *entity.CreateCompany) (*entity.Company, error)
-	CompanyGetByID(ctx context.Context, companyUUID string) (*entity.Company, error)
-	CompanyGetAll(ctx context.Context, filter entity.GetAllCompaniesFilter) (*entity.PaginatedCompanies, error)
-	CompanyUpdate(ctx context.Context, companyUUID string, input *entity.UpdateCompany) (*entity.Company, error)
-	CompanyDelete(ctx context.Context, companyUUID string) error
+	Create(ctx context.Context, input *entity.CreateCompanyInput) (*entity.Company, error)
+	GetAll(ctx context.Context, query shared.ListQuery) (*entity.PaginatedCompanies, error)
+	GetByID(ctx context.Context, companyUUID string) (*entity.Company, error)
+	Update(ctx context.Context, companyUUID string, input *entity.UpdateCompanyInput) (*entity.Company, error)
+	Delete(ctx context.Context, companyUUID string) error
 }
 
 type companyUsecase struct {
@@ -29,15 +28,15 @@ func NewCompanyUsecase(
 	}
 }
 
-func (c *companyUsecase) CompanyCreate(ctx context.Context, input *entity.CreateCompany) (*entity.Company, error) {
+func (u *companyUsecase) Create(ctx context.Context, input *entity.CreateCompanyInput) (*entity.Company, error) {
 	cleanName := strings.TrimSpace(input.Name)
 
-	existingByName, err := c.companyRepo.ExistByName(ctx, cleanName)
+	exists, err := u.companyRepo.ExistsByName(ctx, cleanName)
 	if err != nil {
 		return nil, err
 	}
-	if existingByName {
-		return nil, shared.ErrComapnyNameAlreadyExisting
+	if exists {
+		return nil, shared.ErrCompanyNameAlreadyExists
 	}
 
 	newCompany := &entity.Company{
@@ -53,70 +52,44 @@ func (c *companyUsecase) CompanyCreate(ctx context.Context, input *entity.Create
 		Website:             strings.TrimSpace(input.Website),
 	}
 
-	return c.companyRepo.CompanyCreate(ctx, newCompany)
+	return u.companyRepo.Create(ctx, newCompany)
 }
 
-func (c *companyUsecase) CompanyGetByID(ctx context.Context, companyUUID string) (*entity.Company, error) {
+func (u *companyUsecase) GetAll(ctx context.Context, query shared.ListQuery) (*entity.PaginatedCompanies, error) {
+	normalizedQuery, valErr := query.Normalize()
+	if valErr != nil {
+		return nil, valErr
+	}
+
+	return u.companyRepo.FindAll(ctx, normalizedQuery)
+}
+
+func (u *companyUsecase) GetByID(ctx context.Context, companyUUID string) (*entity.Company, error) {
 	cleanID := strings.TrimSpace(companyUUID)
 	if !shared.IsValidUUID(cleanID) {
 		return nil, shared.ErrInvalidCompanyUUID
 	}
 
-	return c.companyRepo.FindByID(ctx, cleanID)
+	return u.companyRepo.FindByID(ctx, cleanID)
 }
 
-func (c *companyUsecase) CompanyGetAll(ctx context.Context, filter entity.GetAllCompaniesFilter) (*entity.PaginatedCompanies, error) {
-	if filter.Page <= 0 {
-		filter.Page = DefaultPaginationPage
-	}
-	if filter.Size <= 0 {
-		filter.Size = DefaultPaginationSize
-	}
-	if filter.Size > MaxPaginationSize {
-		return nil, shared.NewValidationError([]shared.ValidationFieldError{
-			{
-				Field:   "size",
-				Message: fmt.Sprintf("size maksimal %d data per halaman", MaxPaginationSize),
-			},
-		})
-	}
-
-	cleanFilter := strings.ToLower(strings.TrimSpace(filter.Filter))
-	if cleanFilter == "" {
-		cleanFilter = entity.SortFilterNews
-	}
-	if cleanFilter != entity.SortFilterNews && cleanFilter != entity.SortFilterOlds {
-		return nil, shared.NewValidationError([]shared.ValidationFieldError{
-			{
-				Field:   "filter",
-				Message: "filter harus bernilai 'news' (terbaru) atau 'olds' (terlama)",
-			},
-		})
-	}
-
-	filter.Filter = cleanFilter
-	filter.Search = strings.TrimSpace(filter.Search)
-
-	return c.companyRepo.FindAll(ctx, filter)
-}
-
-func (c *companyUsecase) CompanyUpdate(ctx context.Context, companyUUID string, input *entity.UpdateCompany) (*entity.Company, error) {
+func (u *companyUsecase) Update(ctx context.Context, companyUUID string, input *entity.UpdateCompanyInput) (*entity.Company, error) {
 	cleanID := strings.TrimSpace(companyUUID)
 	if !shared.IsValidUUID(cleanID) {
 		return nil, shared.ErrInvalidCompanyUUID
 	}
 
-	if _, err := c.companyRepo.FindByID(ctx, cleanID); err != nil {
+	if _, err := u.companyRepo.FindByID(ctx, cleanID); err != nil {
 		return nil, err
 	}
 
 	cleanName := strings.TrimSpace(input.Name)
-	duplicateName, err := c.companyRepo.ExistByNameExceptID(ctx, cleanName, cleanID)
+	duplicateName, err := u.companyRepo.ExistsByNameExceptID(ctx, cleanName, cleanID)
 	if err != nil {
 		return nil, err
 	}
 	if duplicateName {
-		return nil, shared.ErrComapnyNameAlreadyExisting
+		return nil, shared.ErrCompanyNameAlreadyExists
 	}
 
 	companyToUpdate := &entity.Company{
@@ -133,14 +106,14 @@ func (c *companyUsecase) CompanyUpdate(ctx context.Context, companyUUID string, 
 		Website:             strings.TrimSpace(input.Website),
 	}
 
-	return c.companyRepo.CompanyUpdate(ctx, cleanID, companyToUpdate)
+	return u.companyRepo.Update(ctx, cleanID, companyToUpdate)
 }
 
-func (c *companyUsecase) CompanyDelete(ctx context.Context, companyUUID string) error {
+func (u *companyUsecase) Delete(ctx context.Context, companyUUID string) error {
 	cleanID := strings.TrimSpace(companyUUID)
 	if !shared.IsValidUUID(cleanID) {
 		return shared.ErrInvalidCompanyUUID
 	}
 
-	return c.companyRepo.CompanyDelete(ctx, cleanID)
+	return u.companyRepo.Delete(ctx, cleanID)
 }

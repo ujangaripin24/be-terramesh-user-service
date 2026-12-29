@@ -7,17 +7,16 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 type CompanyRepository interface {
-	CompanyCreate(ctx context.Context, company *entity.Company) (*entity.Company, error)
+	Create(ctx context.Context, company *entity.Company) (*entity.Company, error)
+	FindAll(ctx context.Context, query shared.ListQuery) (*entity.PaginatedCompanies, error)
 	FindByID(ctx context.Context, id string) (*entity.Company, error)
-	FindAll(ctx context.Context, filter entity.GetAllCompaniesFilter) (*entity.PaginatedCompanies, error)
-	CompanyUpdate(ctx context.Context, id string, company *entity.Company) (*entity.Company, error)
-	CompanyDelete(ctx context.Context, id string) error
-	ExistByName(ctx context.Context, name string) (bool, error)
-	ExistByNameExceptID(ctx context.Context, name, excludeID string) (bool, error)
+	Update(ctx context.Context, id string, company *entity.Company) (*entity.Company, error)
+	Delete(ctx context.Context, id string) error
+	ExistsByName(ctx context.Context, name string) (bool, error)
+	ExistsByNameExceptID(ctx context.Context, name, excludeID string) (bool, error)
 }
 
 type postgresCompanyRepository struct {
@@ -28,7 +27,7 @@ func NewPostgresCompanyRepository(db *sql.DB) CompanyRepository {
 	return &postgresCompanyRepository{db: db}
 }
 
-func (r *postgresCompanyRepository) CompanyCreate(ctx context.Context, company *entity.Company) (*entity.Company, error) {
+func (r *postgresCompanyRepository) Create(ctx context.Context, company *entity.Company) (*entity.Company, error) {
 	if r.db == nil {
 		return nil, shared.ErrDatabaseUnavailable
 	}
@@ -99,6 +98,85 @@ func (r *postgresCompanyRepository) CompanyCreate(ctx context.Context, company *
 	return created, nil
 }
 
+func (r *postgresCompanyRepository) FindAll(ctx context.Context, query shared.ListQuery) (*entity.PaginatedCompanies, error) {
+	if r.db == nil {
+		return nil, shared.ErrDatabaseUnavailable
+	}
+
+	likePattern := query.LikePattern()
+
+	const countQuery = `
+		SELECT COUNT(*)
+		FROM tbl_company
+		WHERE ($1 = '' OR name ILIKE $2 ESCAPE '\' OR address ILIKE $2 ESCAPE '\')
+	`
+
+	var totalItems int64
+	if err := r.db.QueryRowContext(ctx, countQuery, query.Search, likePattern).Scan(&totalItems); err != nil {
+		return nil, shared.NewInternalError("Gagal menghitung total data perusahaan di tbl_company", err)
+	}
+
+	dataQuery := fmt.Sprintf(`
+		SELECT
+			id,
+			event_type,
+			name,
+			address,
+			COALESCE(link_location_company, ''),
+			COALESCE(latitude, 0),
+			COALESCE(longitude, 0),
+			COALESCE(instagram, ''),
+			COALESCE(tiktok, ''),
+			COALESCE(facebook, ''),
+			COALESCE(website, ''),
+			created_at,
+			updated_at
+		FROM tbl_company
+		WHERE ($1 = '' OR name ILIKE $2 ESCAPE '\' OR address ILIKE $2 ESCAPE '\')
+		ORDER BY updated_at %s, id ASC
+		LIMIT $3 OFFSET $4
+	`, query.SortDirection())
+
+	rows, err := r.db.QueryContext(ctx, dataQuery, query.Search, likePattern, query.Size, query.Offset())
+	if err != nil {
+		return nil, shared.NewInternalError("Gagal mengambil daftar perusahaan dari tbl_company", err)
+	}
+	defer rows.Close()
+
+	companies := make([]entity.Company, 0, query.Size)
+	for rows.Next() {
+		var c entity.Company
+		if err := rows.Scan(
+			&c.ID,
+			&c.EventType,
+			&c.Name,
+			&c.Address,
+			&c.LinkLocationCompany,
+			&c.Latitude,
+			&c.Longitude,
+			&c.Instagram,
+			&c.Tiktok,
+			&c.Facebook,
+			&c.Website,
+			&c.CreatedAt,
+			&c.UpdatedAt,
+		); err != nil {
+			return nil, shared.NewInternalError("Gagal membaca baris data perusahaan dari tbl_company", err)
+		}
+		companies = append(companies, c)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, shared.NewInternalError("Terjadi kesalahan saat iterasi data perusahaan", err)
+	}
+
+	return &entity.PaginatedCompanies{
+		Companies:  companies,
+		TotalItems: totalItems,
+		Query:      query,
+	}, nil
+}
+
 func (r *postgresCompanyRepository) FindByID(ctx context.Context, id string) (*entity.Company, error) {
 	if r.db == nil {
 		return nil, shared.ErrDatabaseUnavailable
@@ -150,102 +228,7 @@ func (r *postgresCompanyRepository) FindByID(ctx context.Context, id string) (*e
 	return company, nil
 }
 
-func (r *postgresCompanyRepository) FindAll(ctx context.Context, filter entity.GetAllCompaniesFilter) (*entity.PaginatedCompanies, error) {
-	if r.db == nil {
-		return nil, shared.ErrDatabaseUnavailable
-	}
-
-	cleanSearch := strings.TrimSpace(filter.Search)
-	likePattern := "%" + escapeLikePattern(cleanSearch) + "%"
-
-	const countQuery = `
-		SELECT COUNT(*)
-		FROM tbl_company
-		WHERE ($1 = '' OR name ILIKE $2 ESCAPE '\' OR address ILIKE $2 ESCAPE '\')
-	`
-
-	var totalItems int64
-	if err := r.db.QueryRowContext(ctx, countQuery, cleanSearch, likePattern).Scan(&totalItems); err != nil {
-		return nil, shared.NewInternalError("Gagal menghitung total data perusahaan di tbl_company", err)
-	}
-
-	sortDirection := "DESC"
-	if strings.EqualFold(filter.Filter, entity.SortFilterOlds) {
-		sortDirection = "ASC"
-	}
-
-	offset := (filter.Page - 1) * filter.Size
-	dataQuery := fmt.Sprintf(`
-		SELECT
-			id,
-			event_type,
-			name,
-			address,
-			COALESCE(link_location_company, ''),
-			COALESCE(latitude, 0),
-			COALESCE(longitude, 0),
-			COALESCE(instagram, ''),
-			COALESCE(tiktok, ''),
-			COALESCE(facebook, ''),
-			COALESCE(website, ''),
-			created_at,
-			updated_at
-		FROM tbl_company
-		WHERE ($1 = '' OR name ILIKE $2 ESCAPE '\' OR address ILIKE $2 ESCAPE '\')
-		ORDER BY updated_at %s, id ASC
-		LIMIT $3 OFFSET $4
-	`, sortDirection)
-
-	rows, err := r.db.QueryContext(ctx, dataQuery, cleanSearch, likePattern, filter.Size, offset)
-	if err != nil {
-		return nil, shared.NewInternalError("Gagal mengambil daftar perusahaan dari tbl_company", err)
-	}
-	defer rows.Close()
-
-	companies := make([]entity.Company, 0, filter.Size)
-	for rows.Next() {
-		var c entity.Company
-		if err := rows.Scan(
-			&c.ID,
-			&c.EventType,
-			&c.Name,
-			&c.Address,
-			&c.LinkLocationCompany,
-			&c.Latitude,
-			&c.Longitude,
-			&c.Instagram,
-			&c.Tiktok,
-			&c.Facebook,
-			&c.Website,
-			&c.CreatedAt,
-			&c.UpdatedAt,
-		); err != nil {
-			return nil, shared.NewInternalError("Gagal membaca baris data perusahaan dari tbl_company", err)
-		}
-		companies = append(companies, c)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, shared.NewInternalError("Terjadi kesalahan saat iterasi data perusahaan", err)
-	}
-
-	totalPages := 0
-	if totalItems > 0 {
-		totalPages = int((totalItems + int64(filter.Size) - 1) / int64(filter.Size))
-	}
-
-	return &entity.PaginatedCompanies{
-		Companies:  companies,
-		TotalItems: totalItems,
-		Page:       filter.Page,
-		Size:       filter.Size,
-		TotalPages: totalPages,
-		Filter:     filter.Filter,
-		Search:     cleanSearch,
-	}, nil
-}
-
-func (r *postgresCompanyRepository) CompanyUpdate(ctx context.Context, id string, company *entity.Company) (*entity.Company, error) {
+func (r *postgresCompanyRepository) Update(ctx context.Context, id string, company *entity.Company) (*entity.Company, error) {
 	if r.db == nil {
 		return nil, shared.ErrDatabaseUnavailable
 	}
@@ -320,7 +303,7 @@ func (r *postgresCompanyRepository) CompanyUpdate(ctx context.Context, id string
 	return updated, nil
 }
 
-func (r *postgresCompanyRepository) CompanyDelete(ctx context.Context, id string) error {
+func (r *postgresCompanyRepository) Delete(ctx context.Context, id string) error {
 	if r.db == nil {
 		return shared.ErrDatabaseUnavailable
 	}
@@ -341,7 +324,7 @@ func (r *postgresCompanyRepository) CompanyDelete(ctx context.Context, id string
 	return nil
 }
 
-func (r *postgresCompanyRepository) ExistByName(ctx context.Context, name string) (bool, error) {
+func (r *postgresCompanyRepository) ExistsByName(ctx context.Context, name string) (bool, error) {
 	if r.db == nil {
 		return false, shared.ErrDatabaseUnavailable
 	}
@@ -362,7 +345,7 @@ func (r *postgresCompanyRepository) ExistByName(ctx context.Context, name string
 	return exists, nil
 }
 
-func (r *postgresCompanyRepository) ExistByNameExceptID(ctx context.Context, name, excludeID string) (bool, error) {
+func (r *postgresCompanyRepository) ExistsByNameExceptID(ctx context.Context, name, excludeID string) (bool, error) {
 	if r.db == nil {
 		return false, shared.ErrDatabaseUnavailable
 	}
